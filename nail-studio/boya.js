@@ -15,6 +15,7 @@ const sinirla = (v, a, b) => v < a ? a : v > b ? b : v;
 const gecis = (a, b, v) => { v = sinirla((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 const hexLin = h => [1, 3, 5].map(i => LIN[parseInt(h.slice(i, i + 2), 16)]);
 const parlaklik = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
+const orta = d => { d.sort((x, y) => x - y); return d[d.length >> 1] ?? 0; };
 const kar = (a, b, t) => a + (b - a) * t;
 function zar(x, y, t) { // konuma bağlı sabit rastgele sayı, 0–1
   let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(t, 1274126177);
@@ -52,28 +53,48 @@ const UCU = {
   balerin: u => (1 - .4 * u ** 1.15) * (1 - u ** 12) ** .32,
   sivri: u => 1 - u ** 1.38,
 };
+// Tırnağın içe çöken kenarı olmaz: hattı saran en dar dışbükey çokgen alınır.
+export function disbukey(n) {
+  const s = [...n].sort((a, b) => a[0] - b[0] || a[1] - b[1]), don = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const yari = d => { const k = []; for (const q of d) { while (k.length > 1 && don(k.at(-2), k.at(-1), q) <= 0) k.pop(); k.push(q); } k.pop(); return k; };
+  return [...yari(s), ...yari(s.reverse())];
+}
+
 const EK = { kisa: .35, orta: .95, uzun: 1.6 }; // doğal uçtan sonra eklenen boy, yarım tırnak genişliği cinsinden
 
 /** Tırnağa istenen şekli verir: dip ve yanlar müşterinin kendi tırnağıdır, yalnız uç değişir ve parmağın yönünde uzar. Doğal tırnak yeni şeklin dışında kalmasın diye gerekirse boy uzatılır. */
 export function bicimle(t) {
   const f = UCU[t.bicim]; if (!f) return t;
   const N = 144, n = Array.from({ length: N }, (_, i) => { const a = i / N * 2 * Math.PI, r = kenarUzakligi(t, a); return [r * Math.cos(a) * t.boy, r * Math.sin(a) * t.en]; });
-  const ps = .4 * t.boy, uc = Math.max(...n.map(k => k[0])), yan = n.filter(k => Math.abs(k[0] - ps) < .08 * t.boy).map(k => k[1]);
-  const q0 = Math.min(...yan), q1 = Math.max(...yan), qm = (q0 + q1) / 2, w = (q1 - q0) / 2, birim = Math.max(t.en, t.bek ?? 0), kay = .85 * Math.tan((t.parmakAci ?? t.aci) - t.aci), ust = n.filter(k => k[0] > ps);
-  let L = uc - ps + ((EK[t.uzunluk] ?? EK.orta) + (t.bicim === 'sivri' ? .4 : 0)) * birim; // sivri uç boydan yer: aynı uzunlukta görünsün diye biraz daha uzun
-  for (let i = 0; i < 20 && ust.some(([p, q]) => Math.abs(q - qm - kay * (p - ps)) > w * f(Math.min(1, (p - ps) / L)) + .04 * t.en); i++) L += .08 * birim;
+  // Zaten protezli tırnakta boy üst üste binmesin: uzunluk doğal tırnak ucundan sayılır. Eski uç yine de yeni şeklin altında kalır.
+  const birim = Math.max(t.en, t.bek ?? 0), dip = Math.min(...n.map(k => k[0])), dogal = Math.min(Math.max(...n.map(k => k[0])) - dip, 3.4 * birim), ps = dip + .7 * dogal;
+  const yan = n.filter(k => Math.abs(k[0] - ps) < .08 * t.boy).map(k => k[1]);
+  const q0 = Math.min(...yan), q1 = Math.max(...yan), qm = (q0 + q1) / 2, w = (q1 - q0) / 2, kay = .85 * Math.tan((t.parmakAci ?? t.aci) - t.aci), ust = n.filter(k => k[0] > ps);
+  let L = .3 * dogal + ((EK[t.uzunluk] ?? EK.orta) + (t.bicim === 'sivri' ? .4 : 0)) * birim; // sivri uç boydan yer: aynı uzunlukta görünsün diye biraz daha uzun
+  for (let i = 0; i < 60 && ust.some(([p, q]) => Math.abs(q - qm - kay * (p - ps)) > w * f(Math.min(1, (p - ps) / L)) + .04 * t.en); i++) L += .08 * birim;
   const k = n.filter(k => k[0] <= ps);
-  // dip yarısı müşterinin tırnağı (açı sırası: soldan dibe, sağa), sonra yeni uç
+  // dip yarısı müşterinin tırnağı (açı sırası: soldan dibe, sağa), sonra yeni uç. Dışbükey örtü: gövde ile uç tek çizgi olur, birleştiği yerde basamak kalmaz.
   k.sort((a, b) => Math.atan2(a[1], a[0] - ps) - Math.atan2(b[1], b[0] - ps));
   const alt = [...k.filter(z => z[1] >= 0).sort((a, b) => b[0] - a[0]), ...k.filter(z => z[1] < 0).sort((a, b) => a[0] - b[0])], yeni = [];
   for (let i = 0; i <= 40; i++) { const u = 1 - (1 - i / 40) ** 2; yeni.push([ps + L * u, qm + kay * L * u - w * f(u)]); }
   for (let i = 39; i >= 0; i--) { const u = 1 - (1 - i / 40) ** 2; yeni.push([ps + L * u, qm + kay * L * u + w * f(u)]); }
-  const hepsi = [...alt, ...yeni], P = hepsi.map(z => z[0]), Q = hepsi.map(z => z[1]), p0 = Math.min(...P), p1 = Math.max(...P), a0 = Math.min(...Q), a1 = Math.max(...Q);
+  const hepsi = disbukey([...alt, ...yeni]), P = hepsi.map(z => z[0]), Q = hepsi.map(z => z[1]), p0 = Math.min(...P), p1 = Math.max(...P), a0 = Math.min(...Q), a1 = Math.max(...Q);
   const pm = (p0 + p1) / 2, om = (a0 + a1) / 2, boy = (p1 - p0) / 2, en = (a1 - a0) / 2, c = Math.cos(t.aci), s = Math.sin(t.aci);
   return { ...t, boy, en, x: t.x + pm * c - om * s, y: t.y + pm * s + om * c, kenar: yaricaplar(hepsi.map(([p, q]) => [(p - pm) / boy, (q - om) / en]), 120) };
 }
 
 /* ---------- boyama ---------- */
+
+/* Işık, doğal tırnağın renginden ölçülür. Tırnakta eski oje varsa bu yanıltır (siyah ojeli tırnak "karanlık" sanılır);
+   o zaman tırnağın ojesiz rengi dibindeki deriden tahmin edilir. Katsayılar 18 elin 72 doğal tırnağından çıkarıldı. */
+export function tirnakIsigi(ort, ten, orn = ort) {
+  if (!(ten[1] > .002)) return { isik: ort, dogal: 1 };
+  const ln = (a, b) => Math.log(Math.max(a, 1e-3) / Math.max(b, 1e-3)), l = ln(parlaklik(ten), 1), rg = ln(ten[0], ten[1]), bg = ln(ten[2], ten[1]);
+  const T = [-.503 + .311 * l - .372 * rg - .015 * bg, .083 + .013 * l + .675 * rg - .18 * bg, .191 + .056 * l - .071 * rg + .462 * bg];
+  const O = [ln(parlaklik(ort), 1), ln(ort[0], ort[1]), ln(ort[2], ort[1])], N = [ln(parlaklik(orn), 1), ln(orn[0], orn[1]), ln(orn[2], orn[1])], S = [1.25, .75, .6];
+  const dogal = Math.exp(-T.reduce((a, v, i) => a + ((N[i] - v) / S[i]) ** 4, 0)), [L, r, b] = T.map((v, i) => kar(v, O[i], dogal)), c = [Math.exp(r), 1, Math.exp(b)], k = Math.exp(L) / parlaklik(c);
+  return { isik: c.map(v => v * k), dogal };
+}
 
 /** Tırnağın kapladığı pikselleri bir kez çözer; renk değişince yalnız boyaTirnak çalışır. */
 export function hazirla(ctx, t) {
@@ -86,7 +107,7 @@ export function hazirla(ctx, t) {
   const diz = () => new Float32Array(n), uzak = diz(), P = diz(), Q = diz(), DP = diz(), DQ = diz(), ic = diz(), L = diz();
   const uzaklik = (k, p, q) => { const r = Math.hypot(p / k.boy, q / k.en) || 1e-6; return (kenarUzakligi(k, Math.atan2(q / k.en, p / k.boy)) / r - 1) * Math.hypot(p, q); }; // kenara uzaklık, içeride artı
   // ışık: parlaklığa düzgün bir yüzey oturt (1, p, q, q²) — ay ve beyaz uç gibi renk farkları gölge sanılmasın
-  const M = Array.from({ length: 4 }, () => new Float64Array(5)), top = [0, 0, 0]; let say = 0;
+  const M = Array.from({ length: 4 }, () => new Float64Array(5)), top = [0, 0, 0], ten = [[], [], []], govde = [[], [], []], sol = [], sag = []; let say = 0;
   for (let i = 0; i < n; i++) {
     const X = x0 + i % w + .5, Z = y0 + (i / w | 0) + .5, a = (X - t.x) * c + (Z - t.y) * s, b = -(X - t.x) * s + (Z - t.y) * c;
     DP[i] = a / t.boy; DQ[i] = b / t.en; ic[i] = uzaklik(t, a, b);
@@ -94,20 +115,24 @@ export function hazirla(ctx, t) {
     else { P[i] = DP[i]; Q[i] = DQ[i]; uzak[i] = ic[i]; }
     const R0 = LIN[d[i * 4]], G0 = LIN[d[i * 4 + 1]], B0 = LIN[d[i * 4 + 2]];
     L[i] = .2126 * R0 + .7152 * G0 + .0722 * B0;
+    if (DP[i] < -1.2 && DP[i] > -1.65 && Math.abs(DQ[i]) < .75) { ten[0].push(R0); ten[1].push(G0); ten[2].push(B0); if (DQ[i] < -.3) sol.push(G0); else if (DQ[i] > .3) sag.push(G0); } // tırnak dibindeki deri
     if (ic[i] > .12 * t.en) {
-      top[0] += R0; top[1] += G0; top[2] += B0; say++;
+      top[0] += R0; top[1] += G0; top[2] += B0; if (say++ % 5 === 0) { govde[0].push(R0); govde[1].push(G0); govde[2].push(B0); }
       const f = [1, DP[i], DQ[i], DQ[i] ** 2], l = Math.min(L[i], .9);
       for (let u = 0; u < 4; u++) { for (let v = 0; v < 4; v++) M[u][v] += f[u] * f[v]; M[u][4] += f[u] * l; }
     }
   }
   if (!say) return null;
   const k = coz(M);
+  const ort = top.map(v => v / say), oL = Math.max(.02, parlaklik(ort)), { isik, dogal } = tirnakIsigi(ort, ten.map(orta), govde.map(orta)); // ortanca: ojenin beyaz yansıması rengini saklamasın
+  const a = orta(sol), b = orta(sag), tenEgim = a + b > 0 ? 1.5 * (b - a) / (a + b) : 0, egim = sinirla(kar(tenEgim, k[2] / oL, dogal), -.5, .5);
+  k[0] = kar(oL, k[0], dogal); k[1] *= dogal; k[2] = egim * oL; k[3] *= dogal; // eski ojenin parıltısı gölge değildir
   k[1] *= .4; // boyuna fark çoğunlukla ay, beyaz uç ya da eski ojedir; gölge gibi taşıma
-  const ort = top.map(v => v / say), oL = Math.max(.02, parlaklik(ort)), golge = diz();
-  for (let i = 0; i < n; i++) golge[i] = sinirla((k[0] + k[1] * sinirla(DP[i], -1, 1.1) + k[2] * sinirla(DQ[i], -1, 1) + k[3] * Math.min(1, DQ[i] ** 2)) / oL, .45, 1.6) ** .75;
+  const golge = diz();
+  for (let i = 0; i < n; i++) { const z = Math.log(Math.max(.05, (k[0] + k[1] * sinirla(DP[i], -1, 1.1) + k[2] * sinirla(DQ[i], -1, 1) + k[3] * Math.min(1, DQ[i] ** 2)) / oL)); golge[i] = Math.exp(.4 * Math.tanh(.75 * z / .4)); } // yumuşak sınır: keskin kesilirse tırnakta basamak görünür
   if (ekli) for (let i = 0; i < n; i++) golge[i] = kar(golge[i], 1, .6 * gecis(.7, 1.8, DP[i])); // uzatılan bölümün kendi gölgesi yok
-  const { bulanik, kum, ham } = dokuOlc(d, L, ic, w, h, t.en);
-  return { gorunum: y, x0, y0, w, h, veri, uzak, P, Q, DP, DQ, ic, golge, ort, ekli, bulanik, kum, ham, egim: sinirla(k[2] / oL, -1, 1), c, s, boy: y.boy, en: y.en, yan: t.yan ?? 0, tohum: 1 + t.parmak + 5 * (t.el || 0) };
+  const { bulanik, kum } = dokuOlc(d, L, ic, w, h, t.en);
+  return { gorunum: y, x0, y0, w, h, veri, uzak, P, Q, DP, DQ, ic, golge, ort, ekli, bulanik, kum, isik, dogal, egim: sinirla(egim, -1, 1), c, s, boy: y.boy, en: y.en, yan: t.yan ?? 0, tohum: 1 + t.parmak + 5 * (t.el || 0) };
 }
 
 // Fotoğrafın netliği ve kumlanması: oje ondan daha keskin ya da daha temiz durursa yapıştırma gibi görünür.
@@ -121,7 +146,7 @@ function dokuOlc(d, L, ic, w, h, en) {
   e.sort((p, q) => p - q); a.sort((p, q) => p - q);
   const g = []; for (let i = 0; i < d.length; i += 28) g.push(d[i + 1]); g.sort((p, q) => p - q);
   const fark = g[g.length * .97 | 0] - g[g.length * .03 | 0], dik = e[e.length * .995 | 0] || 1;
-  return { ham: .3 * fark / Math.max(1, dik), bulanik: sinirla(.3 * fark / Math.max(1, dik), .5, Math.max(.7, .085 * en)), kum: sinirla(1.3 * (a[a.length >> 1] || 0), 0, 5) };
+  return { bulanik: sinirla(.3 * fark / Math.max(1, dik), .5, Math.max(.7, .085 * en)), kum: sinirla(1.3 * (a[a.length >> 1] || 0), 0, 5) };
 }
 
 function coz(M) {
@@ -136,16 +161,12 @@ const VARSAYILAN = { renk: [1, 1, 1], yon: [-.34, 0] };
 /** Elin ışığı: rengi doğal tırnaktan (her tende benzer renktedir), yönü tırnakların hangi yanının aydınlık olduğundan. yon: fotoğraf düzleminde ışığa doğru. */
 export function isikOlc(hazirlar) {
   const h = hazirlar.filter(Boolean); if (!h.length) return { renk: [.85, .85, .85], yon: VARSAYILAN.yon };
-  const orta = d => { d.sort((x, y) => x - y); return d[d.length >> 1]; };
   // Yan ışık: tırnağın enine parlaklık farkı. Belirsizse soldan gelir sayılır.
   let e = orta(h.map(z => z.egim)); if (Math.abs(e) < .03) e = -.03;
   const g = Math.sign(e) * sinirla(.22 + .9 * Math.abs(e), .22, .5), yon = [0, 0]; h.forEach(z => { yon[0] -= z.s * g / h.length; yon[1] += z.c * g / h.length; });
-  // Eski ojeli tırnak ışığın rengini ölçmek için kullanılamaz: doğal tırnakta kırmızı/yeşil oranı dar bir aralıktadır.
-  const dogal = h.filter(z => z.ort[0] / z.ort[1] > 1.02 && z.ort[0] / z.ort[1] < 3 && z.ort[2] / z.ort[1] < 1.5);
-  if (!dogal.length) return { renk: [.85, .85, .85], yon };
-  const ort = [0, 1, 2].map(k => orta(dogal.map(z => z.ort[k])));
-  const REF = [.62, .36, .32], pL = parlaklik(ort) / parlaklik(REF), guc = sinirla(pL, .22, 1.4) ** .55;
-  return { renk: ort.map((v, k) => guc * sinirla(v / REF[k] / pL, .7, 1.35) ** .4), yon };
+  const ort = [0, 1, 2].map(k => orta(h.map(z => z.isik[k])));
+  const REF = [.62, .36, .32], pL = parlaklik(ort) / parlaklik(REF), guc = sinirla(pL, .22, 1.4) ** .55, ton = .15 + .25 * orta(h.map(z => z.dogal)); // deriden tahmin edilen renk tonuna daha az güvenilir
+  return { renk: ort.map((v, k) => guc * sinirla(v / REF[k] / pL, .7, 1.35) ** ton), yon };
 }
 
 const DER = Math.PI / 180;
@@ -219,9 +240,10 @@ export function boyaTirnak(h, renk, isik = VARSAYILAN) {
     const cizgi = Math.exp(-(((u - 1.6 * rim) / (.4 * rim + .35 * ob)) ** 2)) * bak * gecis(.1, -.6, p);
     const par = Math.min(.97, cila * (.97 * pencere + .055 * karsi + .007 * genis + .07 * cizgi)) + ek, isi = sinirla(parlaklik(I) * 1.3, .8, 1);
     // uzatılan bölümün altında tırnak yok: saydam oje orada fotoğrafın zeminini değil tırnak rengini gösterir
-    const alt = h.ekli ? gecis(0, .2 * h.en, h.ic[i]) : 1, kum = h.kum * (zar(i % h.w, i / h.w, 7) + zar(i % h.w >> 1, i / h.w >> 1, 9) - 1) * 1.3, A = a + g0 * (1 - a);
+    // Protez doğal tırnağın beyaz ucunu örter. Eski oje işlemden önce silinir: saydam ojenin altında o değil, ojesiz tırnağın tahmini rengi görünür
+    const alt = h.dogal * (h.ekli ? gecis(0, .2 * h.en, h.ic[i]) * gecis(.5, -.2, h.DP[i]) : 1), kum = h.kum * (zar(i % h.w, i / h.w, 7) + zar(i % h.w >> 1, i / h.w >> 1, 9) - 1) * 1.3, A = a + g0 * (1 - a);
     for (let k = 0; k < 3; k++) {
-      const ham = Math.min(.9, Math.max(0, o[k])) * g * I[k], m = ham > .6 ? .6 + .24 * (1 - Math.exp((.6 - ham) / .24)) : ham, e = kar(h.ort[k] * g, LIN[h.veri.data[i * 4 + k]], alt), v = kar(kar(e, m, kap), isi * (.6 + .4 * I[k] / parlaklik(I)), par);
+      const ham = Math.min(.9, Math.max(0, o[k])) * g * I[k], m = ham > .6 ? .6 + .24 * (1 - Math.exp((.6 - ham) / .24)) : ham, e = kar(h.isik[k] * g, LIN[h.veri.data[i * 4 + k]], alt), v = kar(kar(e, m, kap), isi * (.6 + .4 * I[k] / parlaklik(I)), par);
       d[i * 4 + k] = (srgb(v) + kum) * a / A;
     }
     d[i * 4 + 3] = 255 * A;

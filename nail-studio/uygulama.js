@@ -510,14 +510,17 @@ function randevuyuKur() {
 }
 
 async function kartGorseli() {
-  const T = tarif(), W = foto.width, sat = Math.round(W * .15), ust = Math.round(W * .1), t = document.createElement('canvas'); t.width = W; t.height = foto.height + ust + sat * T.length + Math.round(sat * .25);
-  const c = t.getContext('2d'); c.drawImage(sonuc, 0, 0);
-  c.fillStyle = '#fff'; c.fillRect(0, foto.height, W, t.height); c.fillStyle = '#5c0a1e'; c.fillRect(0, foto.height, W, ust);
+  // Kartta asıl bakılan tırnaklardır: boş zemin ve bilek kırpılır, el biraz altından görünür.
+  const [a0, b0, a1, b1] = tirnakKutusu(tirnaklar.filter(t => !t.gizli), 1.7), en = Math.min(foto.width, Math.max(a1 - a0, (b1 - b0) * .8)), boy = Math.min(foto.height, Math.max((b1 - b0) * 1.12, en));
+  const kx = Math.min(foto.width - en, Math.max(0, (a0 + a1 - en) / 2)), ky = Math.min(foto.height - boy, Math.max(0, b0));
+  const T = tarif(), W = Math.round(Math.min(1600, Math.max(1080, en))), H = Math.round(W * boy / en), sat = Math.round(W * .15), ust = Math.round(W * .1), t = document.createElement('canvas'); t.width = W; t.height = H + ust + sat * T.length + Math.round(sat * .25);
+  const c = t.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(sonuc, kx, ky, en, boy, 0, 0, W, H);
+  c.fillStyle = '#fff'; c.fillRect(0, H, W, t.height); c.fillStyle = '#5c0a1e'; c.fillRect(0, H, W, ust);
   const yaz = (m, x, y, b, kalin, en, hiza = 'left') => { c.textAlign = hiza; do c.font = `${kalin} ${b}px Onest, sans-serif`; while (c.measureText(m).width > en && (b *= .94) > 8); c.fillText(m, x, y); };
   c.textBaseline = 'middle'; c.fillStyle = '#fff'; const kn = W * .04;
-  yaz(studyo.ad, kn, foto.height + ust / 2, ust * .42, 700, W * .6); yaz(new Date().toLocaleDateString('tr-TR'), W - kn, foto.height + ust / 2, ust * .34, 400, W * .3, 'right');
+  yaz(studyo.ad, kn, H + ust / 2, ust * .42, 700, W * .6); yaz(new Date().toLocaleDateString('tr-TR'), W - kn, H + ust / 2, ust * .34, 400, W * .3, 'right');
   T.forEach((r, i) => {
-    const y = foto.height + ust + sat * (i + .125), k = ornekTirnak(r, Math.round(sat * .48), Math.round(sat * .75)), x = kn * 2 + k.width; c.drawImage(k, kn, y + sat * .125);
+    const y = H + ust + sat * (i + .125), k = ornekTirnak(r, Math.round(sat * .48), Math.round(sat * .75)), x = kn * 2 + k.width; c.drawImage(k, kn, y + sat * .125);
     c.fillStyle = '#2a0a13'; yaz(r.kim, x, y + sat * .24, sat * .21, 700, W - x - kn); yaz(r.renkYazi, x, y + sat * .5, sat * .19, 400, W - x - kn); c.fillStyle = '#7b5560'; yaz(r.sekilYazi, x, y + sat * .75, sat * .19, 400, W - x - kn);
   });
   return new Promise(r => t.toBlob(r, 'image/jpeg', .94));

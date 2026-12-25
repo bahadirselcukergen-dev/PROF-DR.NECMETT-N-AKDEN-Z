@@ -1,6 +1,6 @@
 // Tırnağın sınırını çizen küçük yapay sinir ağı. Parmak ucunun 96×96 parçasını alır, her noktanın tırnak olma olasılığını verir.
-// Bu uygulama için eğitildi (modeller/tirnak-1.js, iki ağ, ~850 KB); bağımlılığı yoktur, düz JavaScript ile müşterinin cihazında çalışır.
-// modeller/ içindekiler cihazda kalıcı saklanır: ağ yeniden eğitilirse dosya yeni numarayla eklenmeli (tirnak-2.js).
+// Bu uygulama için eğitildi (modeller/tirnak-2.js, iki ağ, ~850 KB); bağımlılığı yoktur, düz JavaScript ile müşterinin cihazında çalışır.
+// modeller/ içindekiler cihazda kalıcı saklanır: ağ yeniden eğitilirse dosya yeni numarayla eklenmeli (tirnak-3.js).
 
 export const KENAR = 96, CIKIS = 48;
 // [ad, çekirdek, giren kanal, çıkan kanal, adım] — ağırlık dosyasındaki sıra
@@ -13,7 +13,7 @@ let ag = null, deneme = 0;
 
 export function agiYukle() {
   // Bazı tarayıcılar yarım kalan modülü aynı adresten bir daha istemez; yeniden denemede adres değişir.
-  ag ??= import('./modeller/tirnak-1.js' + (deneme++ ? '?' + deneme : '')).then(m => agiCoz(Uint8Array.from(atob(m.default), h => h.charCodeAt(0)).buffer)).catch(h => { ag = null; throw h; });
+  ag ??= import('./modeller/tirnak-2.js' + (deneme++ ? '?' + deneme : '')).then(m => agiCoz(Uint8Array.from(atob(m.default), h => h.charCodeAt(0)).buffer)).catch(h => { ag = null; throw h; });
   return ag;
 }
 
