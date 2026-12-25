@@ -1,0 +1,451 @@
+import { hazirla, isikOlc, boyaTirnak, yapistir, kartelaCiz, BITISLER } from './boya.js';
+import { modeliYukle, tirnaklariBul, PARMAKLAR } from './tirnak-bul.js';
+
+const $ = id => document.getElementById(id);
+const sahne = $('sahne'), tuval = $('tuval'), cx = tuval.getContext('2d'), NS = 'http://www.w3.org/2000/svg';
+const dugme = (html, sinif = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = sinif; b.append(html); return b; };
+const azHareket = matchMedia('(prefers-reduced-motion: reduce)');
+const EN_UZUN = 1800; // fotoğrafın uzun kenarı en çok bu kadar piksel işlenir
+
+let kartela = [], bitis = 'hepsi';
+let foto = null, sonuc = null;      // özgün fotoğraf ve boyanmış hali
+let tirnaklar = [];                 // tirnak-bul.js çıktısı + { renk, gizli, hazir }
+let isik = [1, 1, 1], secim = null; // secim: null = hepsi, yoksa tırnak sıraları
+let ornek = true, onceki = false, duzelt = null, is = 0;
+let gor = { s: 1, x: 0, y: 0 };     // fotoğraf → sahne dönüşümü
+
+/* ---------- fotoğraf ---------- */
+
+function fotoyuKur(kaynak, w, h) {
+  const k = Math.min(1, EN_UZUN / Math.max(w, h));
+  foto = document.createElement('canvas'); foto.width = Math.round(w * k); foto.height = Math.round(h * k);
+  const c = foto.getContext('2d', { willReadFrequently: true });
+  c.imageSmoothingQuality = 'high'; c.drawImage(kaynak, 0, 0, foto.width, foto.height);
+  sonuc = document.createElement('canvas'); sonuc.width = foto.width; sonuc.height = foto.height;
+  sonuc.getContext('2d').drawImage(foto, 0, 0);
+}
+
+async function resimAc(url) {
+  const i = new Image(); i.src = url; await i.decode(); return i;
+}
+
+async function dosyaAc(dosya) {
+  if (!dosya) return;
+  const no = ++is, url = URL.createObjectURL(dosya);
+  bildir(null);
+  try {
+    const i = await resimAc(url);
+    if (no !== is) return;
+    fotoyuKur(i, i.naturalWidth, i.naturalHeight);
+  } catch {
+    return bildir('Bu fotoğraf açılamadı. JPEG ya da PNG bir fotoğraf seç.');
+  } finally { URL.revokeObjectURL(url); }
+  ornek = false; tirnaklar = []; secim = null; onceki = false; duzeltKapat(false); kadrajla(false); arayuz();
+  await algila(no);
+}
+
+async function algila(no = ++is) {
+  bekle('Hazırlanıyor', 0);
+  try {
+    await modeliYukle(o => { if (no === is) bekle(o < 1 ? 'Hazırlanıyor' : 'Tırnakların bulunuyor', o < 1 ? o : null); });
+    if (no !== is) return;
+    bekle('Tırnakların bulunuyor');
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r)));
+    const bulunan = await tirnaklariBul(foto);
+    if (no !== is) return;
+    bekle(null);
+    if (!bulunan.length) {
+      return bildir('Elini bulamadım. Elinin üstünü, parmakların açık ve aydınlık bir yerde tekrar çek.', [['Tekrar çek', () => $('dosya-kamera').click()], ['Tırnakları kendim göstereyim', elleBasla]]);
+    }
+    // Yandan duran baş parmakta tırnak görünmez; deriyi boyamaktansa boş bırak.
+    tirnaklar = bulunan.map(t => ({ ...t, renk: kartelaSecili, gizli: t.parmak === 0 && t.guven < 3.4 }));
+    isigiOlc(); kadrajla(true); arayuz();
+    await tekTekBoya(no);
+    if (no !== is) return;
+    const gizli = tirnaklar.filter(t => t.gizli).length, zayif = tirnaklar.filter(t => !t.gizli && t.guven < 3.4).length;
+    if (zayif > 1) bildir('Fotoğraf biraz karanlık, çerçeveler kaymış olabilir. Gerekirse düzelt ya da daha aydınlıkta çek.', [['Düzelt', () => duzeltAc()]]);
+    else if (gizli) bildir('Baş parmağının tırnağı yandan duruyor, onu boyamadım.', [['Elle ekle', () => duzeltAc(tirnaklar.findIndex(t => t.gizli))]]);
+    else bildir('Renge dokun, tırnaklarında gör. Oturmayan tırnak varsa Düzelt’e dokun.', [], 6000);
+  } catch (h) {
+    console.error(h);
+    if (no !== is) return;
+    bekle(null);
+    bildir('Tırnak algılama yüklenemedi. İnternet bağlantını kontrol et.', [['Tekrar dene', () => algila()], ['Tırnakları kendim göstereyim', elleBasla]]);
+  }
+}
+
+function elleBasla() {
+  bildir(null); tirnaklar = []; tirnakEkle();
+}
+
+/* ---------- boyama ---------- */
+
+let kartelaSecili = null;
+
+function isigiOlc() {
+  const c = foto.getContext('2d', { willReadFrequently: true });
+  tirnaklar.forEach(t => { t.hazir = hazirla(c, t); });
+  isik = isikOlc(tirnaklar.filter(t => !t.gizli).map(t => t.hazir));
+}
+
+function boya(kac = tirnaklar.length) {
+  const c = sonuc.getContext('2d');
+  c.drawImage(foto, 0, 0);
+  tirnaklar.slice(0, kac).forEach(t => { if (!t.gizli && t.renk && t.hazir) yapistir(c, t.hazir, boyaTirnak(t.hazir, t.renk, isik)); });
+  ciz();
+}
+
+async function tekTekBoya(no) { // bulunan tırnaklar sırayla boyanır
+  if (azHareket.matches) return boya();
+  for (let i = 1; i <= tirnaklar.length && no === is; i++) { boya(i); await new Promise(r => setTimeout(r, 90)); }
+}
+
+/* ---------- görünüm ---------- */
+
+const olcu = () => ({ W: sahne.clientWidth, H: sahne.clientHeight });
+let bekleyen = 0;
+const ciz = () => { bekleyen ||= requestAnimationFrame(() => { bekleyen = 0; cizHemen(); }); };
+function cizHemen() {
+  const { W, H } = olcu(), d = Math.min(3, devicePixelRatio || 1);
+  if (tuval.width !== Math.round(W * d) || tuval.height !== Math.round(H * d)) { tuval.width = Math.round(W * d); tuval.height = Math.round(H * d); }
+  cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, tuval.width, tuval.height);
+  if (!foto) return;
+  cx.imageSmoothingQuality = 'high';
+  cx.setTransform(gor.s * d, 0, 0, gor.s * d, gor.x * d, gor.y * d);
+  cx.drawImage(onceki ? foto : sonuc, 0, 0);
+  if (duzelt != null) { // düzeltirken oje saydamlaşır ki gerçek tırnak kenarı görünsün
+    cx.save(); cx.setTransform(d, 0, 0, d, 0, 0); cx.clip(new Path2D(cevre(tirnaklar[duzelt])));
+    cx.setTransform(gor.s * d, 0, 0, gor.s * d, gor.x * d, gor.y * d); cx.globalAlpha = .7; cx.drawImage(foto, 0, 0); cx.restore();
+  }
+  cerceveCiz();
+}
+
+const enAz = () => { const { W, H } = olcu(); return Math.max(W / foto.width, H / foto.height); };
+function sinirla(g) {
+  const { W, H } = olcu(), s = Math.min(Math.max(g.s, enAz()), 8);
+  return { s, x: Math.min(0, Math.max(W - foto.width * s, g.x)), y: Math.min(0, Math.max(H - foto.height * s, g.y)) };
+}
+let gecis = 0;
+function git(hedef, yumusak) {
+  hedef = sinirla(hedef); cancelAnimationFrame(gecis);
+  if (!yumusak || azHareket.matches) { gor = hedef; return ciz(); }
+  const ilk = gor, t0 = performance.now();
+  const adim = t => {
+    const f = Math.min(1, (t - t0) / 380), e = 1 - (1 - f) ** 4;
+    gor = { s: ilk.s + (hedef.s - ilk.s) * e, x: ilk.x + (hedef.x - ilk.x) * e, y: ilk.y + (hedef.y - ilk.y) * e };
+    cizHemen(); if (f < 1) gecis = requestAnimationFrame(adim);
+  };
+  gecis = requestAnimationFrame(adim);
+}
+function kutuyaGit(x0, y0, x1, y1, bosluk, yumusak) {
+  const { W, H } = olcu(), s = Math.min((W - 2 * bosluk) / (x1 - x0), (H - 2 * bosluk) / (y1 - y0));
+  const g = Math.min(Math.max(s, enAz()), 8);
+  git({ s: g, x: W / 2 - g * (x0 + x1) / 2, y: H / 2 - g * (y0 + y1) / 2 }, yumusak);
+}
+function kadrajla(yumusak) {
+  const g = tirnaklar.filter(t => !t.gizli);
+  if (!g.length) return kutuyaGit(0, 0, foto.width, foto.height, 0, yumusak);
+  const r = 1.6 * Math.max(...g.map(t => t.boy));
+  kutuyaGit(Math.min(...g.map(t => t.x)) - r, Math.min(...g.map(t => t.y)) - r, Math.max(...g.map(t => t.x)) + r, Math.max(...g.map(t => t.y)) + r, 8, yumusak);
+}
+
+const cevre = t => {
+  let d = '';
+  for (let f = 0; f < 360; f += 6) {
+    const c = Math.cos(f * Math.PI / 180), s = Math.sin(f * Math.PI / 180), n = 2 / (c > 0 ? t.uc : t.kok);
+    const p = Math.sign(c) * Math.abs(c) ** n * t.boy, q = Math.sign(s) * Math.abs(s) ** n * t.en, a = Math.cos(t.aci), b = Math.sin(t.aci);
+    d += `${f ? 'L' : 'M'}${(gor.x + gor.s * (t.x + p * a - q * b)).toFixed(1)} ${(gor.y + gor.s * (t.y + p * b + q * a)).toFixed(1)}`;
+  }
+  return d + 'Z';
+};
+
+const TUTAMAC = { uc: 'Uç', dip: 'Dip', sol: 'Sol kenar', sag: 'Sağ kenar' };
+const cerceve = $('cerceve');
+const parca = (ad, oz, ...ic) => { const e = document.createElementNS(NS, ad); for (const k in oz) e.setAttribute(k, oz[k]); e.append(...ic); return e; };
+const secCizgi = parca('g', {}), duzenCizgi = parca('g', { hidden: '' }), tasi = parca('path', { class: 'tasi', 'data-is': 'tasi' }), kontur = parca('path', { class: 'cizgi' });
+const tutlar = Object.fromEntries(Object.entries(TUTAMAC).map(([k, ad]) => [k, parca('g', { class: 'tut', 'data-is': k, tabindex: 0, role: 'button', 'aria-label': ad + ', ok tuşlarıyla ayarla' }, parca('circle', { class: 'hedef', r: 24 }), parca('circle', { class: 'nokta', r: 8 }))]));
+duzenCizgi.append(kontur, tasi, ...Object.values(tutlar)); cerceve.append(secCizgi, duzenCizgi);
+
+function cerceveCiz() {
+  const t = duzelt != null && tirnaklar[duzelt];
+  duzenCizgi.toggleAttribute('hidden', !t); duzenCizgi.style.display = t ? '' : 'none';
+  cerceve.toggleAttribute('aria-hidden', !t);
+  secCizgi.replaceChildren(...(!t && secim && !onceki ? secim.filter(i => tirnaklar[i] && !tirnaklar[i].gizli).map(i => parca('path', { class: 'cizgi', d: cevre(tirnaklar[i]) })) : []));
+  if (!t) return;
+  const d = cevre(t); kontur.setAttribute('d', d); tasi.setAttribute('d', d);
+  const a = Math.cos(t.aci), b = Math.sin(t.aci), yer = { uc: [t.boy, 0], dip: [-t.boy, 0], sol: [0, -t.en], sag: [0, t.en] };
+  for (const k in tutlar) {
+    const [p, q] = yer[k];
+    tutlar[k].setAttribute('transform', `translate(${gor.x + gor.s * (t.x + p * a - q * b)} ${gor.y + gor.s * (t.y + p * b + q * a)})`);
+  }
+}
+
+/* ---------- dokunma ---------- */
+
+const parmak = new Map(); let hareket = null;
+const yer = e => { const r = sahne.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+const fotoda = ([x, y]) => [(x - gor.x) / gor.s, (y - gor.y) / gor.s];
+const tirnakta = (nokta, pay = 1.25) => tirnaklar.findIndex(t => {
+  const dx = nokta[0] - t.x, dy = nokta[1] - t.y, a = Math.cos(t.aci), b = Math.sin(t.aci);
+  return !t.gizli && ((dx * a + dy * b) / t.boy) ** 2 + ((-dx * b + dy * a) / t.en) ** 2 < pay * pay;
+});
+
+sahne.addEventListener('pointerdown', e => {
+  if (!foto || e.target.closest('button,#bildirim') || e.button) return;
+  cancelAnimationFrame(gecis);
+  parmak.set(e.pointerId, yer(e)); sahne.setPointerCapture(e.pointerId);
+  const tut = duzelt != null && e.target.closest('[data-is]');
+  hareket = parmak.size === 1
+    ? { tur: tut ? tut.dataset.is : 'kaydir', ilk: yer(e), gor, t: tut && { ...tirnaklar[duzelt] }, oynadi: false }
+    : { tur: 'yakinlas', ilk: [...parmak.values()].slice(0, 2), gor, oynadi: true };
+});
+sahne.addEventListener('pointermove', e => {
+  if (!parmak.has(e.pointerId) || !hareket) return;
+  parmak.set(e.pointerId, yer(e));
+  const h = hareket;
+  if (h.tur === 'yakinlas') {
+    const [a, b] = [...parmak.values()], [c, d] = h.ilk; if (!b) return;
+    const s = h.gor.s * Math.hypot(a[0] - b[0], a[1] - b[1]) / Math.max(20, Math.hypot(c[0] - d[0], c[1] - d[1])), S = Math.min(Math.max(s, enAz()), 8);
+    const ox = (c[0] + d[0]) / 2, oy = (c[1] + d[1]) / 2, nx = (a[0] + b[0]) / 2, ny = (a[1] + b[1]) / 2;
+    gor = sinirla({ s: S, x: nx - (ox - h.gor.x) * S / h.gor.s, y: ny - (oy - h.gor.y) * S / h.gor.s });
+    return ciz();
+  }
+  const p = yer(e), dx = p[0] - h.ilk[0], dy = p[1] - h.ilk[1];
+  if (!h.oynadi && Math.hypot(dx, dy) < 6) return;
+  h.oynadi = true;
+  if (h.tur === 'kaydir') { gor = sinirla({ s: h.gor.s, x: h.gor.x + dx, y: h.gor.y + dy }); return ciz(); }
+  sekillendir(h.tur, h.t, dx / gor.s, dy / gor.s);
+});
+const birak = e => {
+  if (!parmak.delete(e.pointerId)) return;
+  const h = hareket;
+  if (parmak.size) { hareket = { tur: 'kaydir', ilk: [...parmak.values()][0], gor, oynadi: true }; return; }
+  hareket = null;
+  if (!h || h.oynadi || e.type === 'pointercancel' || h.tur !== 'kaydir') return;
+  const i = tirnakta(fotoda(h.ilk));
+  if (duzelt != null) { if (i >= 0) duzeltAc(i); return; }
+  secimYap(i < 0 || (secim?.length === 1 && secim[0] === i) ? null : [i]);
+};
+sahne.addEventListener('pointerup', birak); sahne.addEventListener('pointercancel', birak);
+sahne.addEventListener('wheel', e => {
+  if (!foto) return; e.preventDefault();
+  const [x, y] = yer(e), s = Math.min(Math.max(gor.s * Math.exp(-e.deltaY * .0016), enAz()), 8);
+  gor = sinirla({ s, x: x - (x - gor.x) * s / gor.s, y: y - (y - gor.y) * s / gor.s }); ciz();
+}, { passive: false });
+
+/** Çerçeveyi değiştirir. dx, dy: fotoğraf pikseli cinsinden sürükleme; t: sürükleme başındaki tırnak */
+function sekillendir(tur, t, dx, dy) {
+  const h = tirnaklar[duzelt], a = Math.cos(t.aci), b = Math.sin(t.aci), al = 5;
+  if (tur === 'tasi') { h.x = t.x + dx; h.y = t.y + dy; }
+  else if (tur === 'uc' || tur === 'dip') { // karşı uç sabit kalır; boy ve yön birlikte değişir
+    const y = tur === 'uc' ? 1 : -1, sx = t.x - y * t.boy * a, sy = t.y - y * t.boy * b, ux = t.x + y * t.boy * a + dx, uy = t.y + y * t.boy * b + dy;
+    const L = Math.max(2 * al, Math.hypot(ux - sx, uy - sy)), yon = Math.atan2(y * (uy - sy), y * (ux - sx));
+    h.aci = yon; h.boy = L / 2; h.x = sx + y * Math.cos(yon) * L / 2; h.y = sy + y * Math.sin(yon) * L / 2;
+  } else {
+    const y = tur === 'sag' ? 1 : -1, k = y * (-dx * b + dy * a), en = Math.max(al, t.en + k / 2), kay = y * (en - t.en);
+    h.en = en; h.x = t.x - kay * b; h.y = t.y + kay * a;
+  }
+  h.x = Math.min(foto.width, Math.max(0, h.x)); h.y = Math.min(foto.height, Math.max(0, h.y));
+  h.hazir = hazirla(foto.getContext('2d', { willReadFrequently: true }), h); boya();
+}
+cerceve.addEventListener('keydown', e => {
+  const yon = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], tut = e.target.closest('[data-is]');
+  if (!yon || !tut || duzelt == null) return;
+  e.preventDefault(); const k = (e.shiftKey ? 8 : 2) / gor.s; sekillendir(tut.dataset.is, { ...tirnaklar[duzelt] }, yon[0] * k, yon[1] * k);
+});
+
+/* ---------- düzeltme ---------- */
+
+function duzeltAc(i = Math.max(0, tirnaklar.findIndex(t => !t.gizli))) {
+  if (!tirnaklar[i]) return;
+  duzelt = i; secim = null; onceki = false; bildir(null);
+  if (tirnaklar[i].gizli) { tirnaklar[i].gizli = false; boya(); }
+  arayuz();
+  const t = tirnaklar[i], r = 1.9 * Math.max(t.boy, t.en); kutuyaGit(t.x - r, t.y - r, t.x + r, t.y + r, 16, true);
+}
+function duzeltKapat(yeniden = true) {
+  duzelt = null;
+  if (!yeniden) return;
+  isigiOlc(); boya(); arayuz(); kadrajla(true);
+}
+function tirnakEkle() {
+  const { W, H } = olcu(), orta = fotoda([W / 2, H / 2]), o = tirnaklar.find(t => !t.gizli);
+  const en = o ? o.en : 34 / gor.s;
+  const t = { el: 0, parmak: Math.min(4, tirnaklar.length), x: orta[0], y: orta[1], aci: o ? o.aci : -Math.PI / 2, en, boy: o ? o.boy : en * 1.4, kok: 2.3, uc: 2.4, guven: 9, renk: kartelaSecili, gizli: false, elle: true };
+  t.hazir = hazirla(foto.getContext('2d', { willReadFrequently: true }), t);
+  tirnaklar.push(t); boya(); duzeltAc(tirnaklar.length - 1);
+}
+const gezin = y => {
+  const n = tirnaklar.length; let i = duzelt;
+  do i = (i + y + n) % n; while (tirnaklar[i].gizli && i !== duzelt);
+  duzeltAc(i);
+};
+$('duzelt').onclick = () => duzeltAc();
+$('onceki').onclick = () => gezin(-1); $('sonraki').onclick = () => gezin(1);
+$('bitti').onclick = () => duzeltKapat();
+$('ekle').onclick = tirnakEkle;
+$('gizle').onclick = () => {
+  const t = tirnaklar[duzelt];
+  if (t.elle) tirnaklar.splice(duzelt, 1); else t.gizli = true;
+  boya();
+  if (tirnaklar.some(q => !q.gizli)) { duzelt = Math.min(duzelt, tirnaklar.length - 1); if (tirnaklar[duzelt].gizli) gezin(1); else duzeltAc(duzelt); } else duzeltKapat();
+};
+
+/* ---------- panel ---------- */
+
+const ad = t => t.elle ? 'Eklenen tırnak' : PARMAKLAR[t.parmak] + ' parmak';
+function secimYap(s) { secim = s; onceki = false; arayuz(); ciz(); }
+
+function renkSec(r) {
+  kartelaSecili = r; onceki = false;
+  tirnaklar.forEach((t, i) => { if (!secim || secim.includes(i)) t.renk = r; });
+  try { localStorage.setItem('oje-son', r.kod); } catch { /* gizli sekme */ }
+  boya(); arayuz();
+}
+
+function arayuz() {
+  const duz = duzelt != null, gorunen = tirnaklar.filter(t => !t.gizli);
+  $('dene').hidden = duz; $('ayar').hidden = !duz;
+  document.querySelector('footer').hidden = duz;
+  $('etiket').hidden = !ornek || duz; $('duzelt').hidden = ornek || duz || !tirnaklar.length;
+  $('once').hidden = duz || !gorunen.length; $('once').setAttribute('aria-pressed', onceki);
+  $('ipucu').hidden = !ornek; $('paylas').hidden = ornek || !gorunen.length;
+  $('cek').lastElementChild.textContent = ornek ? 'Elini çek' : 'Yeniden çek';
+  const randevulu = randevuyuKur(gorunen), dolu = !ornek && !!gorunen.length;
+  document.querySelector('footer').classList.toggle('dolu', dolu); $('sec').classList.toggle('yalin', dolu);
+  $('cek').classList.toggle('yalin', randevulu); $('cek').className = $('cek').className.replace(/birinci|ikinci/, randevulu ? 'ikinci' : 'birinci');
+  if (duz) {
+    const t = tirnaklar[duzelt];
+    $('ayar-ad').textContent = ad(t); $('gizle').textContent = t.elle ? 'Bu tırnağı sil' : 'Bu tırnağı boyama';
+    $('onceki').disabled = $('sonraki').disabled = gorunen.length < 2;
+  }
+  // seçilen yerdeki renk
+  const s = (secim ? secim.map(i => tirnaklar[i]) : gorunen).map(t => t.renk), r = s[0] ?? kartelaSecili, tek = s.every(q => q === r);
+  $('secili-ad').textContent = tek ? r?.ad ?? '' : 'Karışık renkler';
+  $('secili-kod').textContent = tek && r ? `${r.kod} · ${BITISLER[r.bitis]}` : [...new Set(s.map(q => q.kod))].join(', ');
+  document.querySelectorAll('#kartela button').forEach(b => { const v = tek && b.renk === r; b.setAttribute('aria-selected', v); b.tabIndex = v ? 0 : -1; });
+  if (!document.querySelector('#kartela [aria-selected=true]')) document.querySelector('#kartela button')?.setAttribute('tabindex', 0);
+  parmaklariCiz(gorunen);
+}
+
+function parmaklariCiz(gorunen) {
+  const kutu = $('parmaklar'), var_ = [0, 1, 2, 3, 4].filter(p => gorunen.some(t => t.parmak === p && !t.elle));
+  kutu.replaceChildren(...var_.map(p => {
+    const sira = tirnaklar.flatMap((t, i) => t.parmak === p && !t.gizli && !t.elle ? [i] : []), k = document.createElement('canvas');
+    k.width = 36; k.height = 54; kartelaCiz(k, tirnaklar[sira[0]].renk);
+    const b = dugme(k); b.setAttribute('aria-label', PARMAKLAR[p] + ' parmak'); b.title = PARMAKLAR[p] + ' parmak';
+    const acik = !!secim && sira.some(i => secim.includes(i)); b.setAttribute('aria-pressed', acik);
+    b.onclick = () => secimYap(acik ? null : sira);
+    return b;
+  }));
+  if (var_.length > 1) { const h = dugme('Hepsi', 'hepsi'); h.setAttribute('aria-pressed', !secim); h.onclick = () => secimYap(null); kutu.append(h); }
+}
+
+function suzgecKur() {
+  const turler = ['hepsi', ...Object.keys(BITISLER).filter(b => kartela.some(r => r.bitis === b))];
+  $('suzgec').replaceChildren(...turler.map(t => {
+    const b = dugme(t === 'hepsi' ? 'Tümü' : BITISLER[t]); b.setAttribute('aria-pressed', t === bitis);
+    b.onclick = () => { bitis = t; suzgecKur(); kartelaKur(); arayuz(); $('kartela').scrollLeft = 0; };
+    return b;
+  }));
+  $('suzgec').hidden = turler.length < 3;
+}
+
+const ornekler = new Map();
+function kartelaKur() {
+  $('kartela').replaceChildren(...kartela.filter(r => bitis === 'hepsi' || r.bitis === bitis).map(r => {
+    if (!ornekler.has(r)) { const k = document.createElement('canvas'); k.width = 84; k.height = 132; kartelaCiz(k, r); ornekler.set(r, k); }
+    const b = dugme(ornekler.get(r)); b.append(r.kod); b.renk = r;
+    b.setAttribute('role', 'option'); b.setAttribute('aria-label', `${r.ad}, ${BITISLER[r.bitis]}, ${r.kod}`); b.title = r.ad;
+    b.onclick = () => renkSec(r);
+    return b;
+  }));
+}
+$('kartela').addEventListener('keydown', e => {
+  const y = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!y) return;
+  const b = y > 0 ? document.activeElement.nextElementSibling : document.activeElement.previousElementSibling;
+  e.preventDefault(); if (b) { b.click(); b.focus(); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+});
+
+$('once').onclick = () => { onceki = !onceki; arayuz(); ciz(); };
+
+/* ---------- mesajlar ---------- */
+
+let bildirimSaat = 0;
+function bildir(yazi, eylemler = [], sure = 0) {
+  const b = $('bildirim'); clearTimeout(bildirimSaat); b.hidden = !yazi; if (!yazi) return;
+  b.replaceChildren(yazi, ...(eylemler.length ? [document.createElement('br')] : []), ...eylemler.map(([a, f]) => { const d = dugme(a); d.onclick = () => { bildir(null); f(); }; return d; }));
+  if (sure) bildirimSaat = setTimeout(() => bildir(null), sure);
+}
+function bekle(yazi, oran) {
+  $('bekle').hidden = !yazi; if (!yazi) return;
+  $('bekle-yazi').textContent = yazi;
+  if (oran == null) $('bekle-cubuk').removeAttribute('value'); else $('bekle-cubuk').value = oran;
+}
+
+/* ---------- paylaşma ---------- */
+
+let studyo = { ad: '', whatsapp: '' };
+const kullanilan = () => [...new Set(tirnaklar.filter(t => !t.gizli && t.renk).map(t => t.renk))];
+
+function randevuyuKur(gorunen) {
+  const no = String(studyo.whatsapp || '').replace(/\D/g, ''), a = $('randevu');
+  a.hidden = !no || ornek || !gorunen.length; if (a.hidden) return false;
+  const yazi = `Merhaba, uygulamada denediğim renk için randevu almak istiyorum: ${kullanilan().map(r => `${r.ad} (${r.kod})`).join(', ')}`;
+  a.href = `https://wa.me/${no}?text=${encodeURIComponent(yazi)}`;
+  return true;
+}
+
+async function paylasGorseli() {
+  const bant = Math.round(foto.width * .11), t = document.createElement('canvas'); t.width = foto.width; t.height = foto.height + bant;
+  const c = t.getContext('2d'); c.drawImage(sonuc, 0, 0);
+  c.fillStyle = '#5c0a1e'; c.fillRect(0, foto.height, t.width, bant);
+  const yaz = (m, x, hiza, kalin, en) => { let b = bant * .34; c.textAlign = hiza; do c.font = `${kalin} ${b}px Onest, sans-serif`; while (c.measureText(m).width > en && (b *= .94) > 8); c.fillText(m, x, foto.height + bant / 2); };
+  c.fillStyle = '#fff'; c.textBaseline = 'middle';
+  yaz(studyo.ad, bant * .4, 'left', 700, t.width * .4);
+  yaz(kullanilan().map(r => `${r.ad} ${r.kod}`).join(', '), t.width - bant * .4, 'right', 400, t.width * .5);
+  return new Promise(r => t.toBlob(r, 'image/jpeg', .92));
+}
+const indirici = window.claude?.use?.('downloads'); // yalnız claude.ai önizlemesinde vardır
+$('paylas').onclick = async () => {
+  const d = new File([await paylasGorseli()], 'oje-provasi.jpg', { type: 'image/jpeg' });
+  try {
+    if (indirici) return void await (await indirici).save({ filename: d.name, data: d });
+    if (navigator.canShare?.({ files: [d] })) {
+      try { return void await navigator.share({ files: [d] }); }
+      catch (h) { if (h.name === 'AbortError') return; } // paylaşmaya izin vermeyen tarayıcı: aşağıda indir
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(d); a.download = d.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    bildir('Fotoğraf cihazına indirildi.', [], 4000);
+  } catch { bildir('Kaydedilmedi. İstersen ekran görüntüsü alıp gönderebilirsin.', [], 6000); }
+};
+
+/* ---------- başlangıç ---------- */
+
+for (const [d, i] of [['cek', 'dosya-kamera'], ['sec', 'dosya-galeri']]) {
+  $(d).onclick = () => { $(i).value = ''; $(i).click(); modeliYukle().catch(() => {}); }; // fotoğraf çekilirken model insin
+  $(i).onchange = e => dosyaAc(e.target.files[0]);
+}
+sahne.addEventListener('dragover', e => e.preventDefault());
+sahne.addEventListener('drop', e => { e.preventDefault(); dosyaAc(e.dataTransfer.files[0]); });
+
+async function basla() {
+  const oku = async y => { const c = await fetch(y); if (!c.ok) throw new Error(y); return c.json(); };
+  let veri; // stüdyo ekranındaki "Uygulamada dene" bu cihazdaki taslağı açar
+  if (location.hash === '#taslak') try { veri = JSON.parse(localStorage.getItem('oje-taslak')); } catch { /* yok */ }
+  veri ??= await oku('renkler.json');
+  studyo = veri.studyo; kartela = veri.renkler.filter(r => r.stokta !== false);
+  $('studyo-ad').textContent = studyo.ad; document.title = `Oje provası, ${studyo.ad}`;
+  $('ornek-not').hidden = !kartela.some(r => r.ornek);
+  let son = null; try { son = localStorage.getItem('oje-son'); } catch { /* gizli sekme */ }
+  kartelaSecili = kartela.find(r => r.kod === son) ?? kartela[0];
+  suzgecKur(); kartelaKur();
+  const [i, t] = await Promise.all([resimAc('ornek.jpg'), oku('ornek.json')]);
+  if (is) return; // müşteri beklemeden fotoğraf seçtiyse
+  fotoyuKur(i, i.naturalWidth, i.naturalHeight);
+  tirnaklar = t.map(q => ({ ...q, x: q.x * foto.width, y: q.y * foto.width, boy: q.boy * foto.width, en: q.en * foto.width, renk: kartelaSecili }));
+  isigiOlc(); kadrajla(false); boya(); arayuz();
+}
+new ResizeObserver(() => { if (foto) { if (duzelt != null) { gor = sinirla(gor); ciz(); } else kadrajla(false); } }).observe(sahne);
+basla().catch(h => { console.error(h); bildir('Kartela yüklenemedi. Sayfayı yenile.'); });
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude) navigator.serviceWorker.register('sw.js').catch(() => {});

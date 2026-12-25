@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Oje provası</title>
+<meta name="claude:search" content="Tırnak stüdyosu müşterileri için sanal oje deneme uygulaması. Müşteri elinin fotoğrafını çeker, uygulama tırnakları bulur ve stüdyonun kartelasındaki renkleri tırnakların üstünde gösterir. Tırnak çerçevesi elle düzeltilebilir, sonuç paylaşılabilir. Virtual nail polish try-on.">
+<!-- Sayfa yalnız kendi sitesiyle konuşabilir: fotoğraf da, MediaPipe'ın Google'a göndermek istediği kullanım ölçümü de dışarı çıkamaz. -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Elinin fotoğrafını çek, stüdyodaki ojeleri gelmeden önce kendi tırnağında gör.">
+<meta name="theme-color" content="#5c0a1e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="ikon/ikon-192.png">
+<link rel="apple-touch-icon" href="ikon/ikon-192.png">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body class="uygulama">
+<svg hidden>
+  <symbol id="i-kamera" viewBox="0 0 24 24"><path d="M4 8h3l1.6-2.5h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.6"/></symbol>
+  <symbol id="i-galeri" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="m4 16 4.5-4.5 4 4 2.5-2.5 5 5"/><circle cx="15.5" cy="8.8" r="1.3"/></symbol>
+  <symbol id="i-paylas" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></symbol>
+  <symbol id="i-duzelt" viewBox="0 0 24 24"><path d="M12 3.5c3.4 0 5 3.4 5 8 0 4.8-1.7 7.5-5 7.5s-5-2.7-5-7.5c0-4.6 1.6-8 5-8Z"/><path d="M2.5 11.5h2m15 0h2M12 21.5v1"/></symbol>
+  <symbol id="i-once" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M12 3v18M6.5 9.5v5"/></symbol>
+  <symbol id="i-sol" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
+  <symbol id="i-sag" viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></symbol>
+  <symbol id="i-mesaj" viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 19.8l1.3-4A8 8 0 1 1 20 11.5Z"/></symbol>
+</svg>
+
+<header>
+  <h1 id="studyo-ad">Nail Studio</h1>
+  <p>Oje provası</p>
+</header>
+
+<main>
+  <section id="sahne" aria-label="Fotoğraf">
+    <canvas id="tuval" role="img" aria-label="Oje sürülmüş el fotoğrafı"></canvas>
+    <svg id="cerceve" aria-hidden="true"></svg>
+    <span id="etiket">Örnek el</span>
+    <div id="araclar">
+      <button id="once" class="cip" aria-pressed="false"><svg><use href="#i-once"/></svg><span>Öncesi</span></button>
+      <button id="duzelt" class="cip" hidden><svg><use href="#i-duzelt"/></svg><span>Düzelt</span></button>
+    </div>
+    <p id="bildirim" role="status" hidden></p>
+    <div id="bekle" hidden><div><b id="bekle-yazi">Tırnakların bulunuyor</b><progress id="bekle-cubuk" max="1"></progress></div></div>
+  </section>
+
+  <section id="panel" aria-label="Kartela">
+    <div id="dene">
+      <div class="baslik">
+        <p id="secili"><b id="secili-ad"></b><span id="secili-kod"></span></p>
+        <div id="parmaklar" role="group" aria-label="Boyanacak tırnak"></div>
+      </div>
+      <div id="suzgec" role="group" aria-label="Bitiş"></div>
+      <div id="kartela" role="listbox" aria-label="Renkler"></div>
+      <p id="ornek-not" hidden>Renkler örnektir, stüdyonun kartelasıyla değişecek.</p>
+    </div>
+    <div id="ayar" hidden>
+      <div class="gez">
+        <button id="onceki" class="ikonlu" aria-label="Önceki tırnak"><svg><use href="#i-sol"/></svg></button>
+        <p><b id="ayar-ad"></b><span>Ortasından taşı, noktalardan boyunu ve enini ayarla.</span></p>
+        <button id="sonraki" class="ikonlu" aria-label="Sonraki tırnak"><svg><use href="#i-sag"/></svg></button>
+      </div>
+      <div class="sira">
+        <button id="gizle" class="ikinci">Bu tırnağı boyama</button>
+        <button id="ekle" class="ikinci">Tırnak ekle</button>
+        <button id="bitti" class="birinci">Tamam</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p id="ipucu">Ojesiz elinin üstünü, parmakların açık, aydınlık yerde çek. Fotoğrafın telefonundan çıkmaz.</p>
+  <div class="sira">
+    <button id="cek" class="birinci" aria-label="Elinin fotoğrafını çek"><svg><use href="#i-kamera"/></svg><span>Elini çek</span></button>
+    <button id="sec" class="ikinci" aria-label="Galeriden seç"><svg><use href="#i-galeri"/></svg><span>Galeri</span></button>
+    <button id="paylas" class="ikinci" hidden><svg><use href="#i-paylas"/></svg><span>Paylaş</span></button>
+    <a id="randevu" class="birinci" hidden target="_blank" rel="noopener"><svg><use href="#i-mesaj"/></svg><span>Randevu</span></a>
+  </div>
+  <input id="dosya-kamera" type="file" accept="image/*" capture="environment" hidden>
+  <input id="dosya-galeri" type="file" accept="image/*" hidden>
+</footer>
+<script type="module" src="uygulama.js"></script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Kartela yönetimi</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#5c0a1e">
+<link rel="icon" href="ikon/ikon-192.png">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body class="studyo">
+<header><div>
+  <h1>Kartela yönetimi</h1>
+  <p>Müşterilerin deneyebileceği renkleri burada hazırlarsın. Elindeki ojeleri ekle, biteni kapat.</p>
+</div></header>
+<main>
+  <section aria-labelledby="b-studyo">
+    <h2 id="b-studyo">Stüdyo</h2>
+    <div class="alanlar">
+      <label>Stüdyo adı<input id="s-ad" maxlength="40" autocomplete="organization"></label>
+      <label>WhatsApp numarası<input id="s-wa" inputmode="tel" placeholder="905321234567" autocomplete="tel"></label>
+    </div>
+    <p class="not" style="margin-top:8px;color:var(--soluk);font-size:15px">Numarayı ülke koduyla yazarsan müşteri ekranında “Randevu” düğmesi çıkar.</p>
+  </section>
+
+  <section aria-labelledby="b-renk">
+    <h2 id="b-renk">Renk ekle</h2>
+    <form id="form" novalidate>
+      <canvas id="onizleme" width="240" height="376" role="img" aria-label="Rengin tırnaktaki görünümü"></canvas>
+      <div class="alanlar">
+        <label>Renk adı<input id="r-ad" maxlength="40" required></label>
+        <label>Kod<input id="r-kod" maxlength="12" required></label>
+        <label>Bitiş<select id="r-bitis"></select></label>
+        <label>Renk<input id="r-renk" type="color" value="#b3122a"></label>
+        <label id="uc-alan" hidden>Uç rengi<input id="r-uc" type="color" value="#ffffff"></label>
+      </div>
+      <div id="fotodan">
+        <label>Rengi fotoğraftan al<small>Sürülmüş kartela çubuğunu ya da şişeyi gün ışığında çek, sonra fotoğrafta renge dokun.</small></label>
+        <div class="sira" style="max-width:320px"><button type="button" id="r-foto" class="ikinci">Fotoğraf seç</button></div>
+        <input id="r-dosya" type="file" accept="image/*" hidden>
+        <canvas id="r-tuval" hidden></canvas>
+      </div>
+      <div>
+        <p id="hata" role="alert"></p>
+        <div class="sira" style="max-width:420px;margin-top:8px"><button class="birinci" id="r-kaydet">Kartelaya ekle</button><button type="button" id="r-vazgec" class="ikinci" hidden>Vazgeç</button></div>
+      </div>
+    </form>
+  </section>
+
+  <section id="yayin" aria-labelledby="b-yayin">
+    <h2 id="b-yayin" style="margin:0">Müşterilere yayınla</h2>
+    <ol>
+      <li>Değişiklikler önce yalnız bu cihazda durur. “Uygulamada dene” ile kontrol et.</li>
+      <li>“renkler.json indir”e bas.</li>
+      <li>İnen dosyayı sitedeki <code>renkler.json</code> dosyasının yerine yükle. Müşteriler yeni renkleri o zaman görür.</li>
+    </ol>
+    <div class="sira" style="flex-wrap:wrap;max-width:620px">
+      <button id="indir" class="birinci">renkler.json indir</button>
+      <a id="dene-ac" class="ikinci" href="index.html#taslak">Uygulamada dene</a>
+      <button id="geri" class="ikinci">Yayındakine dön</button>
+    </div>
+    <p id="durum" role="status"></p>
+  </section>
+
+  <section aria-labelledby="b-liste">
+    <h2 id="b-liste">Kartela <span id="sayi" style="font-weight:400;color:var(--soluk)"></span></h2>
+    <p id="ornek-sil" hidden style="margin-bottom:10px">Kartelada örnek renkler var. <button class="ikinci" id="ornekleri-sil" style="margin-left:6px;min-height:44px">Örnekleri sil</button></p>
+    <ul id="liste"></ul>
+  </section>
+</main>
+<script type="module" src="studyo.js"></script>
+</body>
+</html>
