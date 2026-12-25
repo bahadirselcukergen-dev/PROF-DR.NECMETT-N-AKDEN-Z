@@ -7,7 +7,7 @@
 <!-- Sayfa yalnız kendi sitesiyle konuşabilir: fotoğraf da, MediaPipe'ın Google'a göndermek istediği kullanım ölçümü de dışarı çıkamaz. -->
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Elinin fotoğrafını çek, stüdyodaki ojeleri gelmeden önce kendi tırnağında gör.">
+<meta name="description" content="Elinin fotoğrafını çek, stüdyodaki renkleri ve tırnak şekillerini işlemden önce kendi elinde gör.">
 <meta name="theme-color" content="#5c0a1e">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="ikon/ikon-192.png">
@@ -20,6 +20,7 @@
   <symbol id="i-paylas" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></symbol>
   <symbol id="i-duzelt" viewBox="0 0 24 24"><path d="M12 3.5c3.4 0 5 3.4 5 8 0 4.8-1.7 7.5-5 7.5s-5-2.7-5-7.5c0-4.6 1.6-8 5-8Z"/><path d="M2.5 11.5h2m15 0h2M12 21.5v1"/></symbol>
   <symbol id="i-once" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M12 3v18M6.5 9.5v5"/></symbol>
+  <symbol id="i-goz" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-sol" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
   <symbol id="i-sag" viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></symbol>
   <symbol id="i-mesaj" viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 19.8l1.3-4A8 8 0 1 1 20 11.5Z"/></symbol>
@@ -45,12 +46,15 @@
 
   <section id="panel" aria-label="Kartela">
     <div id="dene">
+      <div id="sekme" role="group" aria-label="Ne seçilecek"><button data-sekme="renk" aria-pressed="true">Renk</button><button data-sekme="sekil" aria-pressed="false">Şekil</button></div>
       <div class="baslik">
         <p id="secili"><b id="secili-ad"></b><span id="secili-kod"></span></p>
         <div id="parmaklar" role="group" aria-label="Boyanacak tırnak"></div>
       </div>
       <div id="suzgec" role="group" aria-label="Bitiş"></div>
       <div id="kartela" role="listbox" aria-label="Renkler"></div>
+      <div id="boylar" role="group" aria-label="Uzunluk" hidden></div>
+      <div id="sekiller" role="listbox" aria-label="Tırnak şekli" hidden></div>
       <p id="ornek-not" hidden>Renkler örnektir, stüdyonun kartelasıyla değişecek.</p>
     </div>
     <div id="ayar" hidden>
@@ -72,11 +76,26 @@
   <p id="ipucu">Elini ekrandaki kalıba yerleştir, fotoğrafı uygulama çeksin. Fotoğrafın telefonundan çıkmaz.</p>
   <div class="sira">
     <button id="cek" class="birinci" aria-label="Elinin fotoğrafını çek"><svg><use href="#i-kamera"/></svg><span>Elini çek</span></button>
-    <button id="paylas" class="ikinci" hidden><svg><use href="#i-paylas"/></svg><span>Paylaş</span></button>
-    <a id="randevu" class="birinci" hidden target="_blank" rel="noopener"><svg><use href="#i-mesaj"/></svg><span>Randevu</span></a>
+    <button id="onizle-ac" class="birinci" hidden><svg><use href="#i-goz"/></svg><span>Önizle</span></button>
   </div>
   <input id="dosya-kamera" type="file" accept="image/*" capture="environment" hidden>
 </footer>
+
+<dialog id="onizle" aria-labelledby="onizle-baslik">
+  <header><button id="onizle-kapat" class="kapat" aria-label="Geri dön"><svg><use href="#i-sol"/></svg></button><h2 id="onizle-baslik"></h2></header>
+  <div id="onizle-sahne">
+    <canvas id="onizle-sonra" role="img" aria-label="Tırnakların bitmiş hali"></canvas>
+    <canvas id="onizle-once" aria-hidden="true"></canvas>
+    <input id="onizle-ayrac" type="range" min="0" max="100" step="1" value="0" aria-label="Öncesi ve sonrası arasında kaydır">
+    <i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 7-5 5 5 5M15 7l5 5-5 5"/></svg></i>
+  </div>
+  <div id="onizle-alt">
+    <ul id="tarif"></ul>
+    <p id="onizle-durum" role="status"></p>
+    <div class="sira" id="onizle-karar"><button id="degistir" class="ikinci">Değiştir</button><button id="onayla" class="birinci">Onayla</button></div>
+    <div class="sira" id="onizle-hazir" hidden><button id="yeni" class="ikinci">Yeni müşteri</button><button id="paylas" class="birinci"><svg><use href="#i-paylas"/></svg><span>Kartı kaydet</span></button><a id="randevu" class="ikinci" hidden target="_blank" rel="noopener"><svg><use href="#i-mesaj"/></svg><span>Randevu</span></a></div>
+  </div>
+</dialog>
 
 <dialog id="cekim" aria-label="Elinin fotoğrafını çek">
   <video id="film" playsinline muted autoplay></video>

@@ -1,8 +1,9 @@
 // Fotoğraftaki tırnakları bulur. Her şey müşterinin cihazında çalışır, fotoğraf hiçbir yere gönderilmez.
 // 1) MediaPipe el modeli parmak uçlarını verir. 2) Her uçta küçük bir sinir ağı (tirnak-agi.js) tırnağın gerçek sınırını çizer.
 import { agiYukle, agiCalistir, KENAR, CIKIS } from './tirnak-agi.js';
+import { yaricaplar } from './boya.js';
 
-export const EN_UZUN = 1800; // fotoğrafın uzun kenarı en çok bu kadar piksel işlenir
+export const EN_UZUN = 2400; // fotoğrafın uzun kenarı en çok bu kadar piksel işlenir
 export const PARMAKLAR = ['Baş', 'İşaret', 'Orta', 'Yüzük', 'Serçe'];
 
 // Avuç genişliğine göre ortalama tırnak: [genişlik, boy / genişlik]
@@ -92,7 +93,7 @@ export function adaylariCikar(foto, p, elNo) {
 
 /* ---------- tırnağın sınırı ---------- */
 
-const ORTA = (CIKIS - 1) / 2, YON = 48; // YON: dış hattın kaç yönde ölçüldüğü
+const ORTA = (CIKIS - 1) / 2, YON = 72; // YON: dış hattın kaç yönde ölçüldüğü
 let pc = null;
 
 /** Parmak ucundan kare parça: ortası (x, y), kenarı `alan` tahmini tırnak genişliği, tırnak ucu yukarı. */
@@ -150,7 +151,8 @@ function tirnagiCiz(ag, foto, t) {
     while ((v = ara2(o, l.x + (u + .25) * a, l.y + (u + .25) * b)) > 0) { u += .25; once = v; }
     r.push(u + .25 * Math.max(0, once) / (Math.max(0, once) - v));
   }
-  const nokta = yumusat(r).map((v, i) => [l.x + v * Math.cos(i / YON * 2 * Math.PI) - ORTA, l.y + v * Math.sin(i / YON * 2 * Math.PI) - ORTA]);
+  const kabuk = disbukey(yumusat(r).map((v, i) => [v * Math.cos(i / YON * 2 * Math.PI), v * Math.sin(i / YON * 2 * Math.PI)]));
+  const nokta = yaricaplar(kabuk).map((v, i) => [l.x + v * Math.cos(i / YON * 2 * Math.PI) - ORTA, l.y + v * Math.sin(i / YON * 2 * Math.PI) - ORTA]);
   // Tırnağın ekseni: uzun tırnakta kendi ekseni, yuvarlak tırnakta parmağın yönü
   let xx = 0, yy = 0, xy = 0; const mx = nokta.reduce((q, n) => q + n[0], 0) / YON, my = nokta.reduce((q, n) => q + n[1], 0) / YON;
   for (const [a, b] of nokta) { xx += (a - mx) ** 2; yy += (b - my) ** 2; xy += (a - mx) * (b - my); }
@@ -164,33 +166,28 @@ function tirnagiCiz(ag, foto, t) {
   const kenar = yaricaplar(pq.map(([p, q]) => [(p - pm) / boy, (q - qm) / en]));
   const sonuc = { ...t, aci, boy: boy * birim, en: en * birim, kenar, guven: l.p,
     x: x + (pm * Math.cos(aci) - qm * Math.sin(aci)) * birim, y: y + (pm * Math.sin(aci) + qm * Math.cos(aci)) * birim };
+  // bek: tırnağın karşıdan beklenen yarı genişliği. parmakAci: uzatılan tırnağın gideceği yön. yan: tırnak parmağın yanına kaymışsa (baş parmak) o kadar dönük demektir, radyan.
+  sonuc.bek = t.en; sonuc.parmakAci = t.aci; sonuc.yan = Math.max(-.6, Math.min(.6, (-(sonuc.x - t.x) * Math.sin(t.aci) + (sonuc.y - t.y) * Math.cos(t.aci)) / t.en * .8));
   const oran = sonuc.en / t.en, sapma = Math.hypot(sonuc.x - t.x, sonuc.y - t.y) / t.en;
   sonuc.net = l.p > NET && oran > .4 && oran < 2.2 && sapma < 3 && l.x0 > 0 && l.y0 > 0 && l.x1 < CIKIS - 1 && l.y1 < CIKIS - 1;
   return sonuc;
 }
 const NET = .9;
 
-// Dış hattı ilk beş dalgasına indirger: tırnağın biçimi kalır, küçük girinti çıkıntılar gider.
+// Dış hattın hızlı dalgalarını yavaşça söndürür: köşeler kalır, titreme gider.
 function yumusat(r) {
   const n = r.length, y = new Array(n).fill(0);
-  for (let d = 0; d <= 5; d++) {
+  for (let d = 0; d <= 12; d++) {
     let a = 0, b = 0; for (let i = 0; i < n; i++) { const f = 2 * Math.PI * d * i / n; a += r[i] * Math.cos(f); b += r[i] * Math.sin(f); }
-    const k = (d ? 2 : 1) / n * (d === 5 ? .5 : 1);
+    const k = (d ? 2 : 1) / n * Math.exp(-((d / 9) ** 4));
     for (let i = 0; i < n; i++) { const f = 2 * Math.PI * d * i / n; y[i] += k * (a * Math.cos(f) + b * Math.sin(f)); }
   }
   return y;
 }
 
-// Çokgeni, merkezden eşit açılarla bakıldığında kenarın uzaklığına çevirir (boya.js bunu kullanır)
-function yaricaplar(n) {
-  return Array.from({ length: YON }, (_, i) => {
-    const f = i / YON * 2 * Math.PI, a = Math.cos(f), b = Math.sin(f); let en = 0;
-    for (let j = 0; j < n.length; j++) {
-      const [x, y] = n[j], [u, v] = n[(j + 1) % n.length], dx = u - x, dy = v - y, k = a * dy - b * dx;
-      if (Math.abs(k) < 1e-9) continue;
-      const r = (x * dy - y * dx) / k, s = (x * b - y * a) / k;
-      if (s >= -1e-6 && s <= 1 + 1e-6 && r > en) en = r;
-    }
-    return +(en || 1).toFixed(4);
-  });
+// Tırnağın içe çöken kenarı olmaz: hattı saran en dar dışbükey çokgen alınır.
+function disbukey(n) {
+  const s = [...n].sort((a, b) => a[0] - b[0] || a[1] - b[1]), don = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const yari = d => { const k = []; for (const q of d) { while (k.length > 1 && don(k.at(-2), k.at(-1), q) <= 0) k.pop(); k.push(q); } k.pop(); return k; };
+  return [...yari(s), ...yari(s.reverse())];
 }

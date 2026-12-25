@@ -1,5 +1,5 @@
 // Tırnağın sınırını çizen küçük yapay sinir ağı. Parmak ucunun 96×96 parçasını alır, her noktanın tırnak olma olasılığını verir.
-// Bu uygulama için eğitildi (modeller/tirnak-1.js, ~420 KB); bağımlılığı yoktur, düz JavaScript ile müşterinin cihazında çalışır.
+// Bu uygulama için eğitildi (modeller/tirnak-1.js, iki ağ, ~850 KB); bağımlılığı yoktur, düz JavaScript ile müşterinin cihazında çalışır.
 // modeller/ içindekiler cihazda kalıcı saklanır: ağ yeniden eğitilirse dosya yeni numarayla eklenmeli (tirnak-2.js).
 
 export const KENAR = 96, CIKIS = 48;
@@ -17,13 +17,13 @@ export function agiYukle() {
   return ag;
 }
 
-/** Ağırlıklar 16 bitlik kayan sayı olarak saklanır: her katmanda önce çekirdek [k, k, giren, çıkan], sonra sapma [çıkan]. */
+/** Ağırlıklar 16 bitlik kayan sayı olarak saklanır: her katmanda önce çekirdek [k, k, giren, çıkan], sonra sapma [çıkan]. Dosyada art arda birkaç ağ olabilir, puanlarının ortalaması alınır. */
 export function agiCoz(tampon) {
-  const h = new Uint16Array(tampon), a = {}; let o = 0;
+  const h = new Uint16Array(tampon), aglar = []; let o = 0;
   const al = n => { const d = new Float32Array(n); for (let i = 0; i < n; i++) d[i] = yarim(h[o++]); return d; };
-  for (const [ad, k, g, c, adim] of KATMAN) a[ad] = { k, g, c, adim, w: al(k * k * g * c), b: al(c) };
+  while (o < h.length) aglar.push(Object.fromEntries(KATMAN.map(([ad, k, g, c, adim]) => [ad, { k, g, c, adim, w: al(k * k * g * c), b: al(c) }])));
   if (o !== h.length) throw new Error('Tırnak modelinin boyutu tutmuyor');
-  return a;
+  return aglar;
 }
 function yarim(h) {
   const s = h >> 15 ? -1 : 1, e = h >> 10 & 31, m = h & 1023;
@@ -53,9 +53,14 @@ function buyutTopla(x, n, c, ek) { // iki kat büyüt (en yakın komşu), aynı 
 }
 
 /** @param {Uint8ClampedArray} rgba 96×96 parça @returns {Float32Array} 48×48 ham puan; 0 = sınır, artı = tırnak */
-export function agiCalistir(a, rgba) {
+export function agiCalistir(aglar, rgba) {
   const x = new Float32Array(KENAR * KENAR * 3);
   for (let i = 0, j = 0; i < rgba.length; i += 4) { x[j++] = rgba[i] / 255 - .5; x[j++] = rgba[i + 1] / 255 - .5; x[j++] = rgba[i + 2] / 255 - .5; }
+  const y = tekAg(aglar[0], x);
+  for (const a of aglar.slice(1)) tekAg(a, x).forEach((v, i) => { y[i] += v; });
+  return y.map(v => v / aglar.length);
+}
+function tekAg(a, x) {
   const e1 = evrisim(evrisim(x, 96, a.e1a), 48, a.e1b), e2 = evrisim(evrisim(e1, 48, a.e2a), 24, a.e2b), e3 = evrisim(evrisim(e2, 24, a.e3a), 12, a.e3b);
   const e4 = evrisim(evrisim(evrisim(e3, 12, a.e4a), 6, a.e4b), 6, a.e4c);
   const d3 = evrisim(buyutTopla(evrisim(e4, 6, a.u3), 6, 40, e3), 12, a.d3), d2 = evrisim(buyutTopla(evrisim(d3, 12, a.u2), 12, 24, e2), 24, a.d2);

@@ -16,7 +16,7 @@ const uzaklikYeri = oran => Math.min(1, Math.max(0, .5 + Math.log(oran) / 1.4));
  */
 export async function kalipliCek() {
   if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('kamera yok', 'NotFoundError');
-  const akis = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
+  const akis = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 2560 }, height: { ideal: 1440 } } });
   const kutu = $('cekim'), film = $('film'), kalip = $('kalip'), soz = $('cekim-soz');
   const kucuk = document.createElement('canvas'), kc = kucuk.getContext('2d', { willReadFrequently: true });
   let sol = true, hedef, W, H, bitti, son = null, tamam = 0, uclar = [], model = null, acik = true, oturdu = false, sozSonu = 0, boylar = [1, 1, 1, 1, 1], cizilen = boylar, enIyi = null, kacinci = 0;
