@@ -45,7 +45,9 @@ async function dosyaAc(dosya) {
 async function fotoAl(kaynak, w, h, bulunan) {
   const no = ++is;
   bildir(null); fotoyuKur(kaynak, w, h);
-  ornek = false; tirnaklar = []; secim = null; onceki = false; duzeltKapat(false); kadrajla(false); arayuz();
+  // Aynı müşteri yeniden çekerse parmak parmak seçtikleri yeni fotoğrafa taşınır.
+  if (!ornek && tirnaklar.length) tasinan = Object.fromEntries(tirnaklar.filter(t => t.renk).map(({ parmak, renk, bicim, uzunluk }) => [parmak, { renk, bicim, uzunluk }]));
+  ornek = false; tirnaklar = []; bakilan = []; secim = null; onceki = false; duzeltKapat(false); kadrajla(false); arayuz();
   if (bulunan) await goster(bulunan, no); else await algila(no);
 }
 
@@ -81,7 +83,7 @@ async function algila(no = ++is) {
 
 async function goster(bulunan, no) {
   // Seçilemeyen tırnak boyanmaz: deriyi boyamaktansa boş kalsın.
-  tirnaklar = bulunan.map(t => ({ ...t, ...secilen(), gizli: !t.net }));
+  tirnaklar = bulunan.map(t => ({ ...t, ...secilen(), ...tasinan?.[t.parmak], gizli: !t.net }));
   isigiOlc(); kadrajla(true); arayuz();
   await tekTekBoya(no);
   if (no !== is) return;
@@ -458,8 +460,26 @@ function onizleCiz() {
   }
 }
 const ayracKoy = v => { $('onizle-ayrac').value = v; $('onizle-sahne').style.setProperty('--ayrac', v + '%'); };
+/* Müşteri iki renk arasında kalınca: önizlenen her görünüm saklanır, küçük resmine dokununca aynı elde geri gelir. */
+let tasinan = null, bakilan = []; // { iz, tirnaklar: [{ renk, bicim, uzunluk, gizli }], resim }
+const izi = g => JSON.stringify(g.map(t => t.gizli || !t.renk ? 0 : [t.renk.kod, t.bicim, t.bicim === 'dogal' ? '' : t.uzunluk]));
+function bakilaniSakla() {
+  const g = tirnaklar.map(({ renk, bicim, uzunluk, gizli }) => ({ renk, bicim, uzunluk, gizli })), iz = izi(g);
+  if (bakilan.some(b => b.iz === iz)) return;
+  const [x0, y0, x1, y1] = tirnakKutusu(tirnaklar.filter(t => !t.gizli), 1.2), k = Math.max((x1 - x0) / 104, (y1 - y0) / 84), t = document.createElement('canvas'), c = t.getContext('2d');
+  t.width = 208; t.height = 168; c.imageSmoothingQuality = 'high'; c.drawImage(sonuc, (x0 + x1) / 2 - 52 * k, (y0 + y1) / 2 - 42 * k, 104 * k, 84 * k, 0, 0, 208, 168);
+  bakilan.push({ iz, tirnaklar: g, resim: t }); if (bakilan.length > 6) bakilan.shift();
+}
+function bakilanlariCiz() {
+  const iz = izi(tirnaklar); $('bakilanlar').hidden = onayli || bakilan.length < 2;
+  $('bakilanlar').replaceChildren(...bakilan.map((b, i) => {
+    const d = dugme(b.resim), renkler = [...new Set(b.tirnaklar.filter(t => !t.gizli && t.renk).map(t => t.renk.ad))].join(', '); d.setAttribute('aria-label', `${i + 1}. görünüm: ${renkler}`); d.setAttribute('aria-pressed', b.iz === iz);
+    d.onclick = () => { b.tirnaklar.forEach((g, j) => { if (tirnaklar[j]) { Object.assign(tirnaklar[j], g); coz(tirnaklar[j]); } }); cancelAnimationFrame(perde); ayracKoy(0); boya(); arayuz(); onizleDurum(false); $('bakilanlar').children[i].focus({ preventScroll: true }); };
+    return d;
+  }));
+}
 function onizleDurum(o) {
-  onayli = o;
+  onayli = o; bakilanlariCiz();
   $('onizle').classList.toggle('kart', o); $('onizle-baslik').textContent = o ? 'Hazırlık kartı' : 'Böyle olacak';
   $('onizle-karar').hidden = o; $('onizle-hazir').hidden = !o; $('onizle-durum').textContent = '';
   $('tarif').replaceChildren(...tarif().map(t => { const l = document.createElement('li'), m = document.createElement('p'); for (const [e, y] of [['b', t.kim], ['span', t.renkYazi], ['span', t.sekilYazi]]) { const q = document.createElement(e); q.textContent = y; m.append(q); } l.append(ornekTirnak(t, 60, 94), m); return l; }));
@@ -467,7 +487,7 @@ function onizleDurum(o) {
 }
 let perde = 0;
 $('onizle-ac').onclick = () => {
-  bildir(null); $('onizle').showModal(); onizleDurum(false); cancelAnimationFrame(perde);
+  bildir(null); bakilaniSakla(); $('onizle').showModal(); onizleDurum(false); $('bakilanlar').lastElementChild?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); cancelAnimationFrame(perde);
   if (azHareket.matches) return ayracKoy(0);
   const t0 = performance.now(), adim = t => { const f = Math.min(1, Math.max(0, (t - t0 - 350) / 1100)); ayracKoy(100 * (1 - (1 - (1 - f) ** 3))); if (f < 1) perde = requestAnimationFrame(adim); }; // öncesinden sonrasına açılır
   ayracKoy(100); perde = requestAnimationFrame(adim);
@@ -477,7 +497,10 @@ $('onizle').oncancel = e => { e.preventDefault(); onizleGeri(); };
 const onizleGeri = () => onayli ? onizleDurum(false) : $('onizle').close();
 $('onizle-kapat').onclick = onizleGeri; $('degistir').onclick = () => $('onizle').close();
 $('onayla').onclick = () => { cancelAnimationFrame(perde); ayracKoy(0); onizleDurum(true); $('paylas').focus({ preventScroll: true }); };
-$('yeni').onclick = () => { $('onizle').close(); cekimiAc(); };
+$('yeni').onclick = () => { // önceki müşterinin eli ve seçimleri ekrandan kalkar
+  tasinan = null; bakilan = []; secim = null; onceki = false; sekil = { bicim: 'dogal', uzunluk: 'orta' }; sekme = 'renk'; kartelaSecili = kartela[0];
+  $('onizle').close(); ornegiAc().catch(console.error); cekimiAc();
+};
 new ResizeObserver(() => { if ($('onizle').open) onizleCiz(); }).observe($('onizle-sahne'));
 
 function randevuyuKur() {
@@ -537,7 +560,6 @@ $('rehber-cek').onclick = () => { $('rehber').close(); $('dosya-kamera').value =
 $('dosya-kamera').onchange = e => dosyaAc(e.target.files[0]);
 
 async function basla() {
-  const oku = async y => { const c = await fetch(y); if (!c.ok) throw new Error(y); return c.json(); };
   let veri; // stüdyo ekranındaki "Uygulamada dene" bu cihazdaki taslağı açar
   if (location.hash === '#taslak') try { veri = JSON.parse(localStorage.getItem('oje-taslak')); } catch { /* yok */ }
   veri ??= await oku('renkler.json');
@@ -547,9 +569,13 @@ async function basla() {
   let son = null; try { son = localStorage.getItem('oje-son'); } catch { /* gizli sekme */ }
   kartelaSecili = kartela.find(r => r.kod === son) ?? kartela[0];
   suzgecKur(); kartelaKur();
-  const [i, t] = await Promise.all([resimAc('ornek.jpg'), oku('ornek.json')]);
-  if (is) return; // müşteri beklemeden fotoğraf seçtiyse
-  fotoyuKur(i, i.naturalWidth, i.naturalHeight);
+  await ornegiAc();
+}
+const oku = async y => { const c = await fetch(y); if (!c.ok) throw new Error(y); return c.json(); };
+async function ornegiAc() {
+  const no = is, [i, t] = await Promise.all([resimAc('ornek.jpg'), oku('ornek.json')]);
+  if (no !== is) return; // müşteri beklemeden fotoğraf çektiyse
+  fotoyuKur(i, i.naturalWidth, i.naturalHeight); ornek = true;
   tirnaklar = t.map(q => ({ ...q, x: q.x * foto.width, y: q.y * foto.width, boy: q.boy * foto.width, en: q.en * foto.width, bek: (q.bek ?? q.en) * foto.width, ...secilen() }));
   isigiOlc(); kadrajla(false); boya(); arayuz();
 }

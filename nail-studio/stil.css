@@ -108,9 +108,13 @@ progress::-moz-progress-bar{background:#fff}
 #onizle-sahne::after{content:"";position:absolute;top:0;bottom:0;left:calc(var(--ayrac) - 1px);width:2px;background:#fff;box-shadow:0 0 4px rgb(42 10 19/.5);pointer-events:none}
 #onizle-sahne i svg{position:absolute;top:72%;left:-22px;width:44px;height:44px;padding:9px;border-radius:50%;background:#fff;color:#2a0a13;box-shadow:0 2px 8px rgb(42 10 19/.35)}
 #onizle-ayrac:focus-visible~i svg{outline:3px solid var(--vurgu);outline-offset:2px}
-#onizle-alt{display:flex;flex-direction:column;padding:12px 0 max(14px,env(safe-area-inset-bottom));max-height:40dvh}
+#onizle-alt{display:flex;flex-direction:column;padding:12px 0 max(14px,env(safe-area-inset-bottom));max-height:44dvh}
 #onizle.kart #onizle-alt{max-height:58dvh}
 #onizle-alt>:not(#tarif){margin-inline:16px;flex:none}
+#onizle-alt>#bakilanlar:not([hidden]){display:flex;gap:8px;margin:0 0 12px;padding:3px 16px;overflow-x:auto;scrollbar-width:none}
+#bakilanlar button{flex:none;padding:0;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px var(--cizgi)}
+#bakilanlar canvas{display:block;width:78px;height:63px}
+#bakilanlar [aria-pressed=true]{box-shadow:0 0 0 3px var(--vurgu)}
 #tarif{list-style:none;margin:0 0 12px;padding:0 16px;display:grid;gap:10px;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 #tarif li{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px}
 #tarif canvas{width:30px;height:47px;display:block}
