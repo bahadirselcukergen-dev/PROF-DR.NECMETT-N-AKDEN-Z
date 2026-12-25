@@ -1,7 +1,7 @@
 // Fotoğraftaki tırnakları bulur. Her şey müşterinin cihazında çalışır, fotoğraf hiçbir yere gönderilmez.
 // 1) MediaPipe el modeli parmak uçlarını verir. 2) Her uçta küçük bir sinir ağı (tirnak-agi.js) tırnağın gerçek sınırını çizer.
 import { agiYukle, agiCalistir, KENAR, CIKIS } from './tirnak-agi.js';
-import { yaricaplar, disbukey, tirnakIsigi } from './boya.js';
+import { yaricaplar, disbukey, tirnakIsigi, ojeAyirici } from './boya.js';
 
 export const EN_UZUN = 2400; // fotoğrafın uzun kenarı en çok bu kadar piksel işlenir
 export const PARMAKLAR = ['Baş', 'İşaret', 'Orta', 'Yüzük', 'Serçe'];
@@ -58,6 +58,8 @@ const nefes = () => new Promise(r => setTimeout(r)); // uzun hesap arasında ekr
 /* Tırnakta eski oje varsa sınırı rengin kendisi söyler: ağın çizdiği hat, renk ile derinin (ya da zeminin) ayrıldığı yere oturtulur.
    Böylece yeni rengin kenarından eski oje sızmaz. Ojesiz tırnağa dokunmaz. */
 let oc;
+const AYRI = .3, log = (a, b) => Math.log((a + 10) / (b + 10));
+const ayrilik = (a, b) => Math.hypot(log(a[0], a[1]) - log(b[0], b[1]), log(a[2], a[1]) - log(b[2], b[1])) + Math.max(0, Math.abs(log(a[1], b[1])) - .7);
 function ojeyeOturt(foto, t) {
   const O = 90, k = O / (1.65 * Math.max(t.boy, t.en));
   if (!oc) { const c = document.createElement('canvas'); c.width = c.height = 2 * O; oc = c.getContext('2d', { willReadFrequently: true }); }
@@ -71,18 +73,21 @@ function ojeyeOturt(foto, t) {
   for (let p = -1.6; p < -1.2; p += .08) for (let q = -.6; q < .7; q += .2) T.push(renk(p, q));
   const ten = ortanca(T), uzaklik = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   if (tirnakIsigi(ortanca(G).map(v => LIN[v]), ten.map(v => LIN[v])).dogal > .5) return t;
+  const oje = ortanca(G), yanTen = [-1.15, -.8, -.4, .4, .8, 1.15].flatMap(q => [-1.5, -1.25].map(p => ortanca([-.06, 0, .06].map(e => renk(p + e, q))))); // derinin gölgedeki yanı da deridir
   const g = Array.from({ length: YON }, (_, i) => {
-    const ic = ortanca([-2, 0, 2].flatMap(j => [.6, .7, .8].map(r => yonde(i + j, r)))), dis = ortanca([-1, 0, 1].flatMap(j => [1.42, 1.5, 1.58].map(r => yonde(i + j, r))));
-    const D = Math.min(uzaklik(ic, dis), uzaklik(ic, ten)); if (D < 45) return null; // renkler ayrılmıyor
-    const pay = r => uzaklik(yonde(i, r), ic) / D; // 0: oje, 1: deri ya da zemin (ojeye hangisi yakınsa)
-    for (let r = 1.36; r > .9; r -= .015) if (pay(r) < .5 && pay(r - .03) < .5) return r; // dıştan içe: ojenin kendi parıltısı sınır sanılmasın
+    const dis = ortanca([-1, 0, 1].flatMap(j => [1.42, 1.5, 1.58].map(r => yonde(i + j, r))));
+    // Tonu çevreyle aynı olan, yalnız gölgesi değişen yerde sınır renkten bulunamaz (beyaz oje, beyaz zemin): orada ağın hattı kalır.
+    if (Math.min(ayrilik(oje, dis), ayrilik(oje, ten)) < AYRI) return null;
+    const ayir = ojeAyirici(G, [ten, ...yanTen, ...[-2, 0, 2].flatMap(j => [1.42, 1.5, 1.58].map(r => yonde(i + j, r)))]); if (!ayir) return null;
+    const pay = r => ayir(yonde(i, r)); // 0: oje, 1: deri ya da zemin
+    for (let r = 1.36; r > .94; r -= .015) if (pay(r) < .5 && pay(r - .02) < .5) return r; // dıştan içe: ojenin kendi parıltısı sınır sanılmasın
     return null;
   });
   if (g.filter(Boolean).length < YON / 3) return t;
   const dolu = g.map((v, i) => { if (v) return v; for (let j = 1; j < YON / 2; j++) { const a = g[(i + j) % YON], b = g[(i - j + YON) % YON]; if (a || b) return j < 4 ? a && b ? (a + b) / 2 : a || b : 1; } return 1; });
   const cevre = (L, i, m) => Array.from({ length: 2 * m + 1 }, (_, j) => L[(i + j - m + YON) % YON]), sade = dolu.map((_, i) => orta(cevre(dolu, i, 2))), duz = sade.map((_, i) => cevre(sade, i, 1).reduce((a, v) => a + v, 0) / 3);
-  // Bir yan tek başına genişliyorsa derideki kızarıklık ya da gölgedir; yandan duran baş parmakta iki yan gerçekten farklıdır. %2,5: ojenin bulanık kenarı da altta kalsın.
-  const tek = .05 + .3 * Math.min(1, Math.abs(t.yan) / .6), son = duz.map((v, i) => 1.025 * Math.min(v, duz[(YON - i) % YON] + tek));
+  // Bir yan tek başına genişliyorsa derideki kızarıklık ya da gölgedir; yandan duran baş parmakta iki yan gerçekten farklıdır. Kalan ince izi boya.js siler.
+  const tek = t.parmak ? .05 + .3 * Math.min(1, Math.abs(t.yan) / .6) : .35, son = duz.map((v, i) => 1.035 * Math.min(v, duz[(YON - i) % YON] + tek));
   const nokta = disbukey(son.map((v, i) => [v * t.kenar[i] * Math.cos(i * birim) * t.boy, v * t.kenar[i] * Math.sin(i * birim) * t.en]));
   const [[p0, p1], [q0, q1]] = [0, 1].map(z => { const L = nokta.map(v => v[z]); return [Math.min(...L), Math.max(...L)]; }), boy = (p1 - p0) / 2, en = (q1 - q0) / 2, pm = (p0 + p1) / 2, qm = (q0 + q1) / 2, c = Math.cos(t.aci), s = Math.sin(t.aci);
   return { ...t, boy, en, x: t.x + pm * c - qm * s, y: t.y + pm * s + qm * c, kenar: yaricaplar(nokta.map(([p, q]) => [(p - pm) / boy, (q - qm) / en])) };
