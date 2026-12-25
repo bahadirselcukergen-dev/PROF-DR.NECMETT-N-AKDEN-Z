@@ -1,13 +1,12 @@
-import { hazirla, isikOlc, boyaTirnak, yapistir, kartelaCiz, BITISLER } from './boya.js';
-import { modeliYukle, tirnaklariBul, PARMAKLAR } from './tirnak-bul.js';
-import { durusOlc, durusSorunu, hedefKur, kalipCiz } from './durus.js';
+import { hazirla, isikOlc, boyaTirnak, yapistir, kartelaCiz, kenarUzakligi, BITISLER } from './boya.js';
+import { modeliYukle, tirnaklariBul, PARMAKLAR, EN_UZUN } from './tirnak-bul.js';
+import { durusOlc, durusSorunu, isikDenetle, hedefKur, kalipCiz } from './durus.js';
 import { kalipliCek } from './cekim.js';
 
 const $ = id => document.getElementById(id);
 const sahne = $('sahne'), tuval = $('tuval'), cx = tuval.getContext('2d'), NS = 'http://www.w3.org/2000/svg';
 const dugme = (html, sinif = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = sinif; b.append(html); return b; };
 const azHareket = matchMedia('(prefers-reduced-motion: reduce)');
-const EN_UZUN = 1800; // fotoğrafın uzun kenarı en çok bu kadar piksel işlenir
 
 let kartela = [], bitis = 'hepsi';
 let foto = null, sonuc = null;      // özgün fotoğraf ve boyanmış hali
@@ -42,11 +41,21 @@ async function dosyaAc(dosya) {
   if (no === is) await fotoAl(i, i.naturalWidth, i.naturalHeight);
 }
 
-async function fotoAl(kaynak, w, h) {
+/** bulunan: canlı çekimde tırnaklar zaten aranmıştır; telefonun kendi kamerasıyla çekilen fotoğrafta burada aranır. */
+async function fotoAl(kaynak, w, h, bulunan) {
   const no = ++is;
   bildir(null); fotoyuKur(kaynak, w, h);
   ornek = false; tirnaklar = []; secim = null; onceki = false; duzeltKapat(false); kadrajla(false); arayuz();
-  await algila(no);
+  if (bulunan) await goster(bulunan, no); else await algila(no);
+}
+
+// Telefonun kendi kamerasıyla çekilen fotoğrafa da kalıbın kuralları uygulanır. Uymuyorsa nedeni söylenir, tek yol yeniden çekmektir.
+function fotoSorunu(eller) {
+  if (!eller.length) return 'Elini bulamadım. Elini düz bir zemine koy, tamamı görünsün';
+  const [e, d] = eller.map(e => [e, durusOlc(e.p, e.ad, e.emin)]).sort((a, b) => b[1].avuc - a[1].avuc)[0];
+  const k = 416 / Math.max(foto.width, foto.height), t = document.createElement('canvas'); t.width = foto.width * k; t.height = foto.height * k;
+  const c = t.getContext('2d', { willReadFrequently: true }); c.drawImage(foto, 0, 0, t.width, t.height);
+  return isikDenetle(c, e.p.map(q => q.map(v => v * k))).soz ?? (d.avuc < .11 * EN_UZUN ? 'Elin uzakta kalmış, telefonu yaklaştır' : durusSorunu(d));
 }
 
 async function algila(no = ++is) {
@@ -59,35 +68,26 @@ async function algila(no = ++is) {
     const { eller, tirnaklar: bulunan } = await tirnaklariBul(foto);
     if (no !== is) return;
     bekle(null);
-    if (!bulunan.length) {
-      return bildir('Elini bulamadım. Elini düz bir zemine koyup kalıba yerleştir.', [['Tekrar çek', cekimiAc], ['Tırnakları kendim göstereyim', elleBasla]]);
-    }
-    // Duruş uygun değilse yanlış yeri boyamak yerine ne yapacağını söyle.
-    const olcu_ = eller.map(e => durusOlc(e.p, e.ad, e.emin)).sort((a, b) => b.avuc - a.avuc)[0], sorun = olcu_.avuc < 110 ? 'Daha yakından çek' : durusSorunu(olcu_);
-    if (sorun) return bildir(sorun + '. Tırnakların o zaman doğru bulunur.', [['Tekrar çek', cekimiAc], ['Yine de dene', () => goster(bulunan, no)]]);
+    const sorun = fotoSorunu(eller) ?? (bulunan.filter(t => t.parmak > 0 && t.net).length < 4 ? 'Tırnakların net çıkmadı, daha aydınlık bir yerde çek' : null);
+    if (sorun) return bildir(sorun + '.', [['Tekrar çek', cekimiAc]]);
     await goster(bulunan, no);
   } catch (h) {
     console.error(h);
     if (no !== is) return;
     bekle(null);
-    bildir('Tırnak algılama yüklenemedi. İnternet bağlantını kontrol et.', [['Tekrar dene', () => algila()], ['Tırnakları kendim göstereyim', elleBasla]]);
+    bildir('Tırnak algılama yüklenemedi. İnternet bağlantını kontrol et.', [['Tekrar dene', () => algila()]]);
   }
 }
 
 async function goster(bulunan, no) {
-  // Yandan duran baş parmakta tırnak görünmez; deriyi boyamaktansa boş bırak.
-  tirnaklar = bulunan.map(t => ({ ...t, renk: kartelaSecili, gizli: t.parmak === 0 && t.guven < 3.4 }));
+  // Seçilemeyen tırnak boyanmaz: deriyi boyamaktansa boş kalsın.
+  tirnaklar = bulunan.map(t => ({ ...t, renk: kartelaSecili, gizli: !t.net }));
   isigiOlc(); kadrajla(true); arayuz();
   await tekTekBoya(no);
   if (no !== is) return;
-  const gizli = tirnaklar.filter(t => t.gizli).length, zayif = tirnaklar.filter(t => !t.gizli && t.guven < 3.4).length;
-  if (zayif > 1) bildir('Bazı tırnakların kenarı seçilmiyor. Daha aydınlık bir yerde tekrar çek ya da elle düzelt.', [['Tekrar çek', cekimiAc], ['Düzelt', () => duzeltAc()]]);
-  else if (gizli) bildir('Baş parmağının tırnağı yandan duruyor, onu boyamadım.', [['Elle ekle', () => duzeltAc(tirnaklar.findIndex(t => t.gizli))]]);
-  else bildir('Renge dokun, tırnaklarında gör. Oturmayan tırnak varsa Düzelt’e dokun.', [], 6000);
-}
-
-function elleBasla() {
-  bildir(null); tirnaklar = []; tirnakEkle();
+  const gizli = tirnaklar.filter(t => t.gizli);
+  if (gizli.length) bildir(gizli.length === 1 ? `${PARMAKLAR[gizli[0].parmak]} parmağının tırnağı seçilmedi, onu boyamadım.` : 'Bazı tırnakların seçilmedi, onları boyamadım.', [['Tekrar çek', cekimiAc]]);
+  else bildir('Renge dokun, tırnaklarında gör.', [], 5000);
 }
 
 /* ---------- boyama ---------- */
@@ -164,8 +164,7 @@ function kadrajla(yumusak) {
 const cevre = t => {
   let d = '';
   for (let f = 0; f < 360; f += 6) {
-    const c = Math.cos(f * Math.PI / 180), s = Math.sin(f * Math.PI / 180), n = 2 / (c > 0 ? t.uc : t.kok);
-    const p = Math.sign(c) * Math.abs(c) ** n * t.boy, q = Math.sign(s) * Math.abs(s) ** n * t.en, a = Math.cos(t.aci), b = Math.sin(t.aci);
+    const g = f * Math.PI / 180, r = kenarUzakligi(t, g), p = r * Math.cos(g) * t.boy, q = r * Math.sin(g) * t.en, a = Math.cos(t.aci), b = Math.sin(t.aci);
     d += `${f ? 'L' : 'M'}${(gor.x + gor.s * (t.x + p * a - q * b)).toFixed(1)} ${(gor.y + gor.s * (t.y + p * b + q * a)).toFixed(1)}`;
   }
   return d + 'Z';
@@ -283,7 +282,7 @@ function duzeltKapat(yeniden = true) {
 function tirnakEkle() {
   const { W, H } = olcu(), orta = fotoda([W / 2, H / 2]), o = tirnaklar.find(t => !t.gizli);
   const en = o ? o.en : 34 / gor.s;
-  const t = { el: 0, parmak: Math.min(4, tirnaklar.length), x: orta[0], y: orta[1], aci: o ? o.aci : -Math.PI / 2, en, boy: o ? o.boy : en * 1.4, kok: 2.3, uc: 2.4, guven: 9, renk: kartelaSecili, gizli: false, elle: true };
+  const t = { el: 0, parmak: Math.min(4, tirnaklar.length), x: orta[0], y: orta[1], aci: o ? o.aci : -Math.PI / 2, en, boy: o ? o.boy : en * 1.4, net: true, renk: kartelaSecili, gizli: false, elle: true };
   t.hazir = hazirla(foto.getContext('2d', { willReadFrequently: true }), t);
   tirnaklar.push(t); boya(); duzeltAc(tirnaklar.length - 1);
 }
@@ -436,13 +435,17 @@ $('paylas').onclick = async () => {
 
 async function cekimiAc() {
   modeliYukle().catch(() => {}); // müşteri elini yerleştirirken model insin
-  let kare;
-  try { kare = await kalipliCek(); } catch { return rehberAc(); } // kamera yok ya da izin verilmedi: telefonun kendi kamerasıyla
-  if (kare) await fotoAl(kare, kare.width, kare.height);
+  let c;
+  try { c = await kalipliCek(); } catch (h) { return rehberAc(h.name === 'NotAllowedError'); }
+  if (c) await fotoAl(c.kare, c.kare.width, c.kare.height, c.tirnaklar);
 }
-function rehberAc() {
+// Canlı kamera yoksa (izin verilmedi, uygulama içi tarayıcı) aynı kurallar telefonun kendi kamerasıyla çekilen fotoğrafa uygulanır.
+function rehberAc(izinYok) {
   const s = $('rehber-el'), W = 380, H = 300;
   s.setAttribute('viewBox', `0 0 ${W} ${H}`); s.innerHTML = kalipCiz(W, H, hedefKur(W, H, 14, 0), true).replaceAll('k-dis', 'r-dis');
+  $('rehber-not').textContent = izinYok
+    ? 'Kameraya izin verilmediği için canlı kalıp açılamadı. İzin ver ya da bu sayfayı Safari veya Chrome’da aç.'
+    : 'Bu ekranda canlı kalıp açılamıyor. Sayfayı Safari veya Chrome’da açarsan uzaklığı ve ışığı uygulama senin için ölçer.';
   $('rehber-cek').textContent = matchMedia('(pointer: coarse)').matches ? 'Kamerayı aç' : 'Fotoğraf seç';
   $('rehber').showModal();
 }
@@ -450,8 +453,6 @@ $('cek').onclick = cekimiAc;
 $('rehber-kapat').onclick = () => $('rehber').close();
 $('rehber-cek').onclick = () => { $('rehber').close(); $('dosya-kamera').value = ''; $('dosya-kamera').click(); };
 $('dosya-kamera').onchange = e => dosyaAc(e.target.files[0]);
-sahne.addEventListener('dragover', e => e.preventDefault());
-sahne.addEventListener('drop', e => { e.preventDefault(); dosyaAc(e.dataTransfer.files[0]); });
 
 async function basla() {
   const oku = async y => { const c = await fetch(y); if (!c.ok) throw new Error(y); return c.json(); };

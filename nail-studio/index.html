@@ -81,14 +81,20 @@
 <dialog id="cekim" aria-label="Elinin fotoğrafını çek">
   <video id="film" playsinline muted autoplay></video>
   <svg id="kalip" aria-hidden="true"></svg>
-  <div id="cekim-ust"><p id="cekim-soz" role="status"></p><progress id="cekim-cubuk" max="1" aria-label="Hazırlanıyor"></progress></div>
-  <div id="cekim-alt"><button id="cekim-kapat">Vazgeç</button><button id="cekim-cek" aria-label="Şimdi çek"></button><span></span></div>
+  <div id="cekim-ust"><button id="cekim-kapat" aria-label="Vazgeç"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button><p id="cekim-soz" role="status"></p><progress id="cekim-cubuk" max="1" aria-label="Hazırlanıyor"></progress></div>
+  <ul id="cekim-alt" aria-hidden="true">
+    <li id="olc-isik" class="aralik"><b>Işık</b><i></i></li>
+    <li id="olc-uzaklik" class="aralik"><b>Uzaklık</b><i></i></li>
+    <li id="olc-durus"><b>Duruş</b><i></i></li>
+    <li id="olc-sabit"><b>Sabit</b><i></i></li>
+  </ul>
 </dialog>
 
 <dialog id="rehber" aria-labelledby="rehber-baslik">
   <svg id="rehber-el" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
   <div>
     <h2 id="rehber-baslik">Elini böyle çek</h2>
+    <p id="rehber-not"></p>
     <ol>
       <li>Ojesiz elini düz, açık renk bir zemine koy.</li>
       <li>Parmaklarını düz uzat, aralarını biraz aç.</li>

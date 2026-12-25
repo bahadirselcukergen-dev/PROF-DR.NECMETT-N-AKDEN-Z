@@ -20,18 +20,30 @@ Kurulum ya da derleme yok; bu klasör olduğu gibi yayınlanır (GitHub Pages, h
 
 ## Sabit çekim
 
-`cekim.js` arka kamerayı açar ve `durus.js` içindeki el kalıbını ekrana çizer. El modeli canlı görüntüde çalışır ve tek tek söyler: yaklaştır, uzaklaştır, parmaklarını düz uzat, biraz aç, elini çevir, ışık az, sabit tut. El kalıpta kısa süre sabit durunca birkaç kare alınır, en neti kullanılır. Sol ve sağ eli kendisi anlar.
+Müşteriye seçenek bırakılmaz; elle çekme düğmesi yoktur. `cekim.js` arka kamerayı açar, `durus.js` içindeki el kalıbını çizer ve dört şeyi canlı ölçer:
 
-Kamera açılamazsa (izin verilmedi, tarayıcı desteklemiyor) resimli rehber çıkar ve telefonun kendi kamerası kullanılır. O fotoğrafın duruşu da denetlenir; uygun değilse boyamak yerine neyin düzeltileceği söylenir.
+| Ölçer | Ne zaman tamam |
+|---|---|
+| Işık | Kare yeterince aydınlık; ışık arkadan gelmiyor, elin yarısı gölgede değil, el parlamıyor |
+| Uzaklık | Avuç, kalıptaki avucun 0,88 ile 1,14 katı arasında |
+| Duruş | Elin sırtı görünüyor, parmaklar düz ve aralık, beş uç da kalıptaki tırnak yuvasında |
+| Sabit | El 0,9 saniye kıpırdamadı |
+
+Telefon yan tutulursa ölçüm başlamaz, "Telefonu dik tut" yazar. Dördü birden tamam olunca uygulama kendisi çeker. Çekilen karede tırnaklar hemen aranır; en az dört parmak tırnağı net değilse kamera kapanmaz, nedeni yazılır ve yeniden çekilir. Üçüncü denemede en iyi kareyle yetinilir, seçilemeyen tırnak boyanmaz.
+
+Kalıbın duruşu herkeste aynıdır, parmak boyu müşterinin eline göre uzar ya da kısalır. Sınır değerleri `durus.js` içindedir (`UZAKLIK`, `ISIK`, `kalibaUyum`).
+
+Canlı kamera açılamazsa (izin verilmedi, uygulama içi tarayıcı) resimli rehber çıkar ve telefonun kendi kamerası kullanılır. O fotoğrafa da aynı ışık, uzaklık ve duruş kuralları uygulanır; uymayan fotoğraf kabul edilmez.
 
 ## Nasıl çalışır
 
 Her fotoğrafta tırnaklar baştan aranır, sabit bir tırnak ölçüsü kullanılmaz:
 
 1. `tirnak-bul.js`, MediaPipe el modeliyle parmak uçlarını bulur.
-2. Avuç genişliğinden kaba bir başlangıç boyu çıkarır.
-3. Her uçta tırnak biçimli bir çerçeveyi, tırnak ile derinin renk farkına bakarak gerçek kenara oturtur.
-4. Oturmayan tırnağı müşteri "Düzelt" ile çekip ayarlar.
+2. Her uçta `tirnak-agi.js` içindeki küçük sinir ağı (~420 KB, `modeller/tirnak-1.js`) tırnağın dış hattını çizer: önce geniş, sonra yakın bakar. Uzun, kısa, yan duran tırnak kendi biçimiyle boyanır.
+3. Emin olmadığı tırnağı boyamaz. Küçük kayma "Düzelt" ile ayarlanır.
+
+Sinir ağı bu uygulama için eğitildi. Eğitim görselleri yapay zekâ ile üretilmiş ellerdir, gerçek müşteri fotoğrafı kullanılmadı. Avuç içi, eklem ve eldiven görselleriyle "burada tırnak yok" demeyi de öğrendi. Yeniden eğitilirse dosya yeni numarayla eklenmeli (`tirnak-2.js`), çünkü `modeller/` telefonda kalıcı saklanır.
 
 `boya.js` rengi fotoğrafın ışığını ve gölgesini koruyarak sürer. Bitişler: krem, jel, mat, simli, sedefli, metalik, kedi gözü, french.
 

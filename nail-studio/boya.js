@@ -17,9 +17,16 @@ function zar(x, y, t) { // konuma bağlı sabit rastgele sayı, 0–1
   h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296;
 }
 
+/** Dış hattın f açısındaki uzaklığı; p uca, q yana doğru, tırnağın yarı boyu ve yarı eni 1 sayılır. Ölçülmüş hattı olmayan tırnak (elle eklenen, kartela) yuvarlak köşelidir. */
+export function kenarUzakligi(t, f) {
+  if (t.kenar) { const n = t.kenar.length, i = (f / (2 * Math.PI) + 1) * n, j = Math.floor(i); return t.kenar[j % n] + (t.kenar[(j + 1) % n] - t.kenar[j % n]) * (i - j); }
+  const c = Math.abs(Math.cos(f)), s = Math.abs(Math.sin(f)), u = Math.cos(f) > 0 ? t.uc ?? 2.4 : t.kok ?? 2.3;
+  return (c ** u + s ** u) ** (-1 / u);
+}
+
 /** Tırnağın kapladığı pikselleri bir kez çözer; renk değişince yalnız boyaTirnak çalışır. */
 export function hazirla(ctx, t) {
-  const R = Math.hypot(t.boy, t.en) + 4, W = ctx.canvas.width, H = ctx.canvas.height;
+  const R = 1.05 * Math.hypot(t.boy, t.en) + 4, W = ctx.canvas.width, H = ctx.canvas.height;
   const x0 = Math.max(0, Math.floor(t.x - R)), y0 = Math.max(0, Math.floor(t.y - R));
   const w = Math.min(W, Math.ceil(t.x + R)) - x0, h = Math.min(H, Math.ceil(t.y + R)) - y0;
   if (w < 2 || h < 2) return null;
@@ -30,8 +37,7 @@ export function hazirla(ctx, t) {
   const M = Array.from({ length: 4 }, () => new Float64Array(5)), top = [0, 0, 0]; let say = 0;
   for (let i = 0; i < n; i++) {
     const X = x0 + i % w + .5 - t.x, Z = y0 + (i / w | 0) + .5 - t.y;
-    const p = (X * c + Z * s) / t.boy, q = (-X * s + Z * c) / t.en, us = p > 0 ? t.uc : t.kok;
-    const r = (Math.abs(p) ** us + Math.abs(q) ** us) ** (1 / us) || 1e-6;
+    const p = (X * c + Z * s) / t.boy, q = (-X * s + Z * c) / t.en, r = Math.hypot(p, q) / kenarUzakligi(t, Math.atan2(q, p)) || 1e-6;
     P[i] = p; Q[i] = q;
     alfa[i] = sinirla(.5 + (1 - r) * Math.hypot(X, Z) / r / yum, 0, 1);
     const R0 = LIN[d[i * 4]], G0 = LIN[d[i * 4 + 1]], B0 = LIN[d[i * 4 + 2]];
