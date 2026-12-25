@@ -2,7 +2,7 @@
 
 Tırnak stüdyosunun müşterileri için: elinin fotoğrafını çek, stüdyodaki ojeleri gelmeden önce kendi tırnağında gör.
 
-- `index.html`: müşterinin kullandığı uygulama. Telefonda tarayıcıdan açılır, "Ana ekrana ekle" ile uygulama gibi durur.
+- `index.html`: müşterinin kullandığı uygulama. Çekim şekli müşteriye bırakılmaz: ekrandaki el kalıbına elini koyar, fotoğrafı uygulama çeker. Telefonda tarayıcıdan açılır, "Ana ekrana ekle" ile uygulama gibi durur.
 - `studyo.html`: stüdyonun renklerini eklediği, biten rengi kapattığı ekran. Müşteri ekranında bağlantısı yoktur.
 - `renkler.json`: müşterilerin gördüğü kartela, stüdyo adı ve WhatsApp numarası.
 
@@ -17,6 +17,12 @@ Kurulum ya da derleme yok; bu klasör olduğu gibi yayınlanır (GitHub Pages, h
 3. "renkler.json indir"e bas ve inen dosyayı bu klasördeki `renkler.json` yerine yükle.
 
 Şu anki renkler, stüdyo adı ve kodlar örnektir.
+
+## Sabit çekim
+
+`cekim.js` arka kamerayı açar ve `durus.js` içindeki el kalıbını ekrana çizer. El modeli canlı görüntüde çalışır ve tek tek söyler: yaklaştır, uzaklaştır, parmaklarını düz uzat, biraz aç, elini çevir, ışık az, sabit tut. El kalıpta kısa süre sabit durunca birkaç kare alınır, en neti kullanılır. Sol ve sağ eli kendisi anlar.
+
+Kamera açılamazsa (izin verilmedi, tarayıcı desteklemiyor) resimli rehber çıkar ve telefonun kendi kamerası kullanılır. O fotoğrafın duruşu da denetlenir; uygun değilse boyamak yerine neyin düzeltileceği söylenir.
 
 ## Nasıl çalışır
 

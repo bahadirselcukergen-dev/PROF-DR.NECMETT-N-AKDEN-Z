@@ -49,7 +49,7 @@ const nefes = () => new Promise(r => setTimeout(r)); // uzun hesap arasında ekr
 /**
  * Her fotoğrafta tırnaklar baştan aranır; önceki fotoğraftan hiçbir ölçü taşınmaz.
  * @param {HTMLCanvasElement} foto
- * @returns {Promise<Array>} tırnaklar, fotoğraf pikseli cinsinden: x, y, aci, boy, en (yarı ölçüler), kok, uc, guven
+ * @returns {Promise<{eller: Array, tirnaklar: Array}>} eller: { p: 21 nokta, ad, emin }; tırnaklar fotoğraf pikseli cinsinden: x, y, aci, boy, en (yarı ölçüler), kok, uc, guven
  */
 export async function tirnaklariBul(foto) {
   const m = await modeliYukle();
@@ -67,10 +67,9 @@ export async function tirnaklariBul(foto) {
     sonuc = m.detect(t);
     W = t.width; H = t.height;
   }
-  const hepsi = [];
-  for (const [i, lm] of sonuc.landmarks.entries())
-    hepsi.push(...await elinTirnaklari(foto, lm.map(q => [q.x * W - kayma, q.y * H - kayma]), i));
-  return hepsi;
+  const eller = sonuc.landmarks.map((lm, i) => ({ p: lm.map(q => [q.x * W - kayma, q.y * H - kayma]), ad: sonuc.handedness[i][0].categoryName, emin: sonuc.handedness[i][0].score })), tirnaklar = [];
+  for (const [i, e] of eller.entries()) tirnaklar.push(...await elinTirnaklari(foto, e.p, i));
+  return { eller, tirnaklar };
 }
 
 export function adaylariCikar(foto, p, elNo) {

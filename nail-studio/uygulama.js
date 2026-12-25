@@ -1,5 +1,7 @@
 import { hazirla, isikOlc, boyaTirnak, yapistir, kartelaCiz, BITISLER } from './boya.js';
 import { modeliYukle, tirnaklariBul, PARMAKLAR } from './tirnak-bul.js';
+import { durusOlc, durusSorunu, hedefKur, kalipCiz } from './durus.js';
+import { kalipliCek } from './cekim.js';
 
 const $ = id => document.getElementById(id);
 const sahne = $('sahne'), tuval = $('tuval'), cx = tuval.getContext('2d'), NS = 'http://www.w3.org/2000/svg';
@@ -33,13 +35,16 @@ async function dosyaAc(dosya) {
   if (!dosya) return;
   const no = ++is, url = URL.createObjectURL(dosya);
   bildir(null);
-  try {
-    const i = await resimAc(url);
-    if (no !== is) return;
-    fotoyuKur(i, i.naturalWidth, i.naturalHeight);
-  } catch {
+  let i;
+  try { i = await resimAc(url); } catch {
     return bildir('Bu fotoğraf açılamadı. JPEG ya da PNG bir fotoğraf seç.');
   } finally { URL.revokeObjectURL(url); }
+  if (no === is) await fotoAl(i, i.naturalWidth, i.naturalHeight);
+}
+
+async function fotoAl(kaynak, w, h) {
+  const no = ++is;
+  bildir(null); fotoyuKur(kaynak, w, h);
   ornek = false; tirnaklar = []; secim = null; onceki = false; duzeltKapat(false); kadrajla(false); arayuz();
   await algila(no);
 }
@@ -51,27 +56,34 @@ async function algila(no = ++is) {
     if (no !== is) return;
     bekle('Tırnakların bulunuyor');
     await new Promise(r => requestAnimationFrame(() => setTimeout(r)));
-    const bulunan = await tirnaklariBul(foto);
+    const { eller, tirnaklar: bulunan } = await tirnaklariBul(foto);
     if (no !== is) return;
     bekle(null);
     if (!bulunan.length) {
-      return bildir('Elini bulamadım. Elinin üstünü, parmakların açık ve aydınlık bir yerde tekrar çek.', [['Tekrar çek', () => $('dosya-kamera').click()], ['Tırnakları kendim göstereyim', elleBasla]]);
+      return bildir('Elini bulamadım. Elini düz bir zemine koyup kalıba yerleştir.', [['Tekrar çek', cekimiAc], ['Tırnakları kendim göstereyim', elleBasla]]);
     }
-    // Yandan duran baş parmakta tırnak görünmez; deriyi boyamaktansa boş bırak.
-    tirnaklar = bulunan.map(t => ({ ...t, renk: kartelaSecili, gizli: t.parmak === 0 && t.guven < 3.4 }));
-    isigiOlc(); kadrajla(true); arayuz();
-    await tekTekBoya(no);
-    if (no !== is) return;
-    const gizli = tirnaklar.filter(t => t.gizli).length, zayif = tirnaklar.filter(t => !t.gizli && t.guven < 3.4).length;
-    if (zayif > 1) bildir('Fotoğraf biraz karanlık, çerçeveler kaymış olabilir. Gerekirse düzelt ya da daha aydınlıkta çek.', [['Düzelt', () => duzeltAc()]]);
-    else if (gizli) bildir('Baş parmağının tırnağı yandan duruyor, onu boyamadım.', [['Elle ekle', () => duzeltAc(tirnaklar.findIndex(t => t.gizli))]]);
-    else bildir('Renge dokun, tırnaklarında gör. Oturmayan tırnak varsa Düzelt’e dokun.', [], 6000);
+    // Duruş uygun değilse yanlış yeri boyamak yerine ne yapacağını söyle.
+    const olcu_ = eller.map(e => durusOlc(e.p, e.ad, e.emin)).sort((a, b) => b.avuc - a.avuc)[0], sorun = olcu_.avuc < 110 ? 'Daha yakından çek' : durusSorunu(olcu_);
+    if (sorun) return bildir(sorun + '. Tırnakların o zaman doğru bulunur.', [['Tekrar çek', cekimiAc], ['Yine de dene', () => goster(bulunan, no)]]);
+    await goster(bulunan, no);
   } catch (h) {
     console.error(h);
     if (no !== is) return;
     bekle(null);
     bildir('Tırnak algılama yüklenemedi. İnternet bağlantını kontrol et.', [['Tekrar dene', () => algila()], ['Tırnakları kendim göstereyim', elleBasla]]);
   }
+}
+
+async function goster(bulunan, no) {
+  // Yandan duran baş parmakta tırnak görünmez; deriyi boyamaktansa boş bırak.
+  tirnaklar = bulunan.map(t => ({ ...t, renk: kartelaSecili, gizli: t.parmak === 0 && t.guven < 3.4 }));
+  isigiOlc(); kadrajla(true); arayuz();
+  await tekTekBoya(no);
+  if (no !== is) return;
+  const gizli = tirnaklar.filter(t => t.gizli).length, zayif = tirnaklar.filter(t => !t.gizli && t.guven < 3.4).length;
+  if (zayif > 1) bildir('Bazı tırnakların kenarı seçilmiyor. Daha aydınlık bir yerde tekrar çek ya da elle düzelt.', [['Tekrar çek', cekimiAc], ['Düzelt', () => duzeltAc()]]);
+  else if (gizli) bildir('Baş parmağının tırnağı yandan duruyor, onu boyamadım.', [['Elle ekle', () => duzeltAc(tirnaklar.findIndex(t => t.gizli))]]);
+  else bildir('Renge dokun, tırnaklarında gör. Oturmayan tırnak varsa Düzelt’e dokun.', [], 6000);
 }
 
 function elleBasla() {
@@ -312,7 +324,7 @@ function arayuz() {
   $('ipucu').hidden = !ornek; $('paylas').hidden = ornek || !gorunen.length;
   $('cek').lastElementChild.textContent = ornek ? 'Elini çek' : 'Yeniden çek';
   const randevulu = randevuyuKur(gorunen), dolu = !ornek && !!gorunen.length;
-  document.querySelector('footer').classList.toggle('dolu', dolu); $('sec').classList.toggle('yalin', dolu);
+  document.querySelector('footer').classList.toggle('dolu', dolu);
   $('cek').classList.toggle('yalin', randevulu); $('cek').className = $('cek').className.replace(/birinci|ikinci/, randevulu ? 'ikinci' : 'birinci');
   if (duz) {
     const t = tirnaklar[duzelt];
@@ -422,10 +434,22 @@ $('paylas').onclick = async () => {
 
 /* ---------- başlangıç ---------- */
 
-for (const [d, i] of [['cek', 'dosya-kamera'], ['sec', 'dosya-galeri']]) {
-  $(d).onclick = () => { $(i).value = ''; $(i).click(); modeliYukle().catch(() => {}); }; // fotoğraf çekilirken model insin
-  $(i).onchange = e => dosyaAc(e.target.files[0]);
+async function cekimiAc() {
+  modeliYukle().catch(() => {}); // müşteri elini yerleştirirken model insin
+  let kare;
+  try { kare = await kalipliCek(); } catch { return rehberAc(); } // kamera yok ya da izin verilmedi: telefonun kendi kamerasıyla
+  if (kare) await fotoAl(kare, kare.width, kare.height);
 }
+function rehberAc() {
+  const s = $('rehber-el'), W = 380, H = 300;
+  s.setAttribute('viewBox', `0 0 ${W} ${H}`); s.innerHTML = kalipCiz(W, H, hedefKur(W, H, 14, 0), true).replaceAll('k-dis', 'r-dis');
+  $('rehber-cek').textContent = matchMedia('(pointer: coarse)').matches ? 'Kamerayı aç' : 'Fotoğraf seç';
+  $('rehber').showModal();
+}
+$('cek').onclick = cekimiAc;
+$('rehber-kapat').onclick = () => $('rehber').close();
+$('rehber-cek').onclick = () => { $('rehber').close(); $('dosya-kamera').value = ''; $('dosya-kamera').click(); };
+$('dosya-kamera').onchange = e => dosyaAc(e.target.files[0]);
 sahne.addEventListener('dragover', e => e.preventDefault());
 sahne.addEventListener('drop', e => { e.preventDefault(); dosyaAc(e.dataTransfer.files[0]); });
 
