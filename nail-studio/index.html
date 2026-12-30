@@ -23,6 +23,8 @@
   <symbol id="i-goz" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-sol" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
   <symbol id="i-sag" viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></symbol>
+  <symbol id="i-ekle" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M12 8.5v7M8.5 12h7"/></symbol>
+  <symbol id="i-sil" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7m-7.5 0 .8 12.5h9.4L17.5 7M10.5 10.5V16m3-5.5V16"/></symbol>
   <symbol id="i-mesaj" viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 19.8l1.3-4A8 8 0 1 1 20 11.5Z"/></symbol>
 </svg>
 
@@ -46,7 +48,7 @@
 
   <section id="panel" aria-label="Kartela">
     <div id="dene">
-      <div id="sekme" role="group" aria-label="Ne seçilecek"><button data-sekme="renk" aria-pressed="true">Renk</button><button data-sekme="sekil" aria-pressed="false">Şekil</button></div>
+      <div id="sekme" role="group" aria-label="Ne seçilecek"><button data-sekme="renk" aria-pressed="true">Renk</button><button data-sekme="sekil" aria-pressed="false">Şekil</button><button data-sekme="model" aria-pressed="false">Model</button></div>
       <div class="baslik">
         <p id="secili"><b id="secili-ad"></b><span id="secili-kod"></span></p>
         <div id="parmaklar" role="group" aria-label="Boyanacak tırnak"></div>
@@ -55,6 +57,8 @@
       <div id="kartela" role="listbox" aria-label="Renkler"></div>
       <div id="boylar" role="group" aria-label="Uzunluk" hidden></div>
       <div id="sekiller" role="listbox" aria-label="Tırnak şekli" hidden></div>
+      <div id="modeller" role="listbox" aria-label="Modeller" hidden></div>
+      <p id="model-not" hidden></p>
       <p id="ornek-not" hidden>Renkler örnektir, stüdyonun kartelasıyla değişecek.</p>
     </div>
     <div id="ayar" hidden>
@@ -79,6 +83,7 @@
     <button id="onizle-ac" class="birinci" hidden><svg><use href="#i-goz"/></svg><span>Önizle</span></button>
   </div>
   <input id="dosya-kamera" type="file" accept="image/*" capture="environment" hidden>
+  <input id="dosya-model" type="file" accept="image/*" hidden>
 </footer>
 
 <dialog id="onizle" aria-labelledby="onizle-baslik">

@@ -2,6 +2,7 @@ import { hazirla, isikOlc, boyaTirnak, yapistir, kartelaCiz, kenarUzakligi, BITI
 import { modeliYukle, tirnaklariBul, PARMAKLAR, EN_UZUN } from './tirnak-bul.js';
 import { durusOlc, durusSorunu, isikDenetle, hedefKur, kalipCiz } from './durus.js';
 import { kalipliCek } from './cekim.js';
+import { modelCikar, parmaginDeseni, modelleriOku, modelSakla, modelSil } from './model.js';
 
 const $ = id => document.getElementById(id);
 const sahne = $('sahne'), tuval = $('tuval'), cx = tuval.getContext('2d'), NS = 'http://www.w3.org/2000/svg';
@@ -83,7 +84,7 @@ async function algila(no = ++is) {
 
 async function goster(bulunan, no) {
   // Seçilemeyen tırnak boyanmaz: deriyi boyamaktansa boş kalsın.
-  tirnaklar = bulunan.map(t => ({ ...t, ...secilen(), ...tasinan?.[t.parmak], gizli: !t.net }));
+  tirnaklar = bulunan.map(t => ({ ...t, ...secilen(t.parmak), ...tasinan?.[t.parmak], gizli: !t.net }));
   isigiOlc(); kadrajla(true); arayuz();
   await tekTekBoya(no);
   if (no !== is) return;
@@ -95,7 +96,11 @@ async function goster(bulunan, no) {
 /* ---------- boyama ---------- */
 
 let kartelaSecili = null, sekil = { bicim: 'dogal', uzunluk: 'orta' };
-const secilen = () => ({ renk: kartelaSecili, ...sekil });
+// Yüklenen modelde her parmağın deseni ayrıdır: seçilen modelden o parmağa düşen oje üretilir, hepsi aynı modele aittir.
+const ojesi = (r, parmak) => r?.desenler ? { ...r, desenler: null, model: r, desen: parmaginDeseni(r, parmak) } : r;
+const ayniOje = (a, b) => !!a && !!b && a.kod === b.kod;
+const bitisi = r => r.bitis === 'desen' ? 'Yüklediğin fotoğraf' : BITISLER[r.bitis];
+const secilen = parmak => ({ renk: ojesi(kartelaSecili, parmak), ...sekil });
 // Düzeltirken yalnız müşterinin kendi tırnağı görünür; verilen şekil bitince geri gelir.
 const coz = t => { t.hazir = hazirla(foto.getContext('2d', { willReadFrequently: true }), duzelt == null ? t : { ...t, bicim: 'dogal' }); };
 
@@ -300,7 +305,7 @@ function duzeltKapat(yeniden = true) {
 function tirnakEkle() {
   const { W, H } = olcu(), orta = fotoda([W / 2, H / 2]), o = tirnaklar.find(t => !t.gizli);
   const en = o ? o.en : 34 / gor.s;
-  const t = { el: 0, parmak: Math.min(4, tirnaklar.length), x: orta[0], y: orta[1], aci: o ? o.aci : -Math.PI / 2, en, boy: o ? o.boy : en * 1.4, net: true, ...secilen(), gizli: false, elle: true };
+  const t = { el: 0, parmak: Math.min(4, tirnaklar.length), x: orta[0], y: orta[1], aci: o ? o.aci : -Math.PI / 2, en, boy: o ? o.boy : en * 1.4, net: true, ...secilen(Math.min(4, tirnaklar.length)), gizli: false, elle: true };
   coz(t);
   tirnaklar.push(t); boya(); duzeltAc(tirnaklar.length - 1);
 }
@@ -328,8 +333,8 @@ function secimYap(s) { secim = s; onceki = false; arayuz(); ciz(); }
 function renkSec(r) {
   if (bildirimGecici) bildir(null);
   kartelaSecili = r; onceki = false;
-  secilenler().forEach(t => { t.renk = r; });
-  try { localStorage.setItem('oje-son', r.kod); } catch { /* gizli sekme */ }
+  secilenler().forEach(t => { t.renk = ojesi(r, t.parmak); });
+  if (!r.desenler) try { localStorage.setItem('oje-son', r.kod); } catch { /* gizli sekme */ }
   boya(); arayuz();
 }
 
@@ -346,7 +351,7 @@ document.querySelectorAll('#sekme button').forEach(b => { b.onclick = () => { se
 function sekilleriCiz(b, u) {
   $('boylar').replaceChildren(...Object.entries(UZUNLUKLAR).map(([k, ad]) => { const d = dugme(ad); d.disabled = b === 'dogal'; d.setAttribute('aria-pressed', b !== 'dogal' && k === u); d.onclick = () => sekilSec({ uzunluk: k }); return d; }));
   $('sekiller').replaceChildren(...Object.entries(BICIMLER).map(([k, ad]) => {
-    const t = document.createElement('canvas'); t.width = 84; t.height = 132; kartelaCiz(t, kartelaSecili, k === 'dogal' ? null : k, 'orta');
+    const t = document.createElement('canvas'); t.width = 84; t.height = 132; kartelaCiz(t, ojesi(kartelaSecili, 2), k === 'dogal' ? null : k, 'orta');
     const d = dugme(t); d.append(ad); d.setAttribute('role', 'option'); d.setAttribute('aria-selected', k === b); d.tabIndex = k === b || (!b && k === 'dogal') ? 0 : -1; d.onclick = () => sekilSec({ bicim: k });
     return d;
   }));
@@ -363,22 +368,24 @@ function arayuz() {
   $('cek').lastElementChild.textContent = ornek ? 'Elini çek' : 'Yeniden çek';
   $('cek').className = dolu ? 'ikinci' : 'birinci';
   document.querySelectorAll('#sekme button').forEach(b => b.setAttribute('aria-pressed', b.dataset.sekme === sekme));
-  const renkte = sekme === 'renk'; $('kartela').hidden = !renkte; $('suzgec').hidden = !renkte || $('suzgec').children.length < 3; $('sekiller').hidden = $('boylar').hidden = renkte;
+  const renkte = sekme === 'renk', modelde = sekme === 'model'; $('kartela').hidden = !renkte; $('suzgec').hidden = !renkte || $('suzgec').children.length < 3; $('sekiller').hidden = $('boylar').hidden = sekme !== 'sekil'; $('modeller').hidden = $('model-not').hidden = !modelde;
+  $('ornek-not').hidden = !renkte || !kartela.some(r => r.ornek);
   if (duz) {
     const t = tirnaklar[duzelt];
     $('ayar-ad').textContent = ad(t); $('gizle').textContent = t.elle ? 'Bu tırnağı sil' : 'Bu tırnağı boyama';
     $('onceki').disabled = $('sonraki').disabled = gorunen.length < 2;
   }
   // seçilen yerdeki renk
-  const sec = secim ? secim.map(i => tirnaklar[i]) : gorunen, s = sec.map(t => t.renk), r = s[0] ?? kartelaSecili, tek = s.every(q => q === r);
+  const sec = secim ? secim.map(i => tirnaklar[i]) : gorunen, s = sec.map(t => t.renk), r = s[0] ?? kartelaSecili, tek = s.every(q => ayniOje(q, r));
   $('secili-ad').textContent = tek ? r?.ad ?? '' : 'Karışık renkler';
-  $('secili-kod').textContent = tek && r ? `${r.kod} · ${BITISLER[r.bitis]}` : [...new Set(s.map(q => q.kod))].join(', ');
-  if (!renkte) {
+  $('secili-kod').textContent = tek && r ? (r.desen || r.desenler ? bitisi(r) : `${r.kod} · ${bitisi(r)}`) : [...new Set(s.map(q => q.kod))].join(', ');
+  if (modelde) { modelleriCiz(tek ? r : null); if (!s.some(q => q?.desen)) { $('secili-ad').textContent = 'Kendi modelin'; $('secili-kod').textContent = 'Fotoğrafla dene'; } }
+  if (sekme === 'sekil') {
     const ayni = k => sec.every(t => t[k] === sec[0][k]) ? (sec[0] ?? sekil)[k] : null, b = ayni('bicim'), u = ayni('uzunluk');
     $('secili-ad').textContent = b ? BICIMLER[b] : 'Karışık şekiller'; $('secili-kod').textContent = !b ? 'Parmaklarda farklı' : b === 'dogal' ? 'Kendi tırnak boyu' : u ? UZUNLUKLAR[u] + ' boy' : 'Farklı boylar';
     sekilleriCiz(b, u);
   }
-  document.querySelectorAll('#kartela button').forEach(b => { const v = tek && b.renk === r; b.setAttribute('aria-selected', v); b.tabIndex = v ? 0 : -1; });
+  document.querySelectorAll('#kartela button').forEach(b => { const v = tek && ayniOje(b.renk, r); b.setAttribute('aria-selected', v); b.tabIndex = v ? 0 : -1; });
   if (!document.querySelector('#kartela [aria-selected=true]')) document.querySelector('#kartela button')?.setAttribute('tabindex', 0);
   parmaklariCiz(gorunen);
 }
@@ -415,13 +422,58 @@ function kartelaKur() {
     return b;
   }));
 }
-for (const liste of [$('kartela'), $('sekiller')]) liste.addEventListener('keydown', e => {
+for (const liste of [$('kartela'), $('sekiller'), $('modeller')]) liste.addEventListener('keydown', e => {
   const y = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!y) return;
   const i = [...liste.children].indexOf(document.activeElement) + y;
   e.preventDefault(); if (liste.children[i]) { liste.children[i].click(); liste.children[i].focus(); liste.children[i].scrollIntoView({ block: 'nearest', inline: 'nearest' }); } // şekil seçilince düğmeler yeniden çizilir, sıra korunur
 });
 
 $('once').onclick = () => { onceki = !onceki; arayuz(); ciz(); };
+
+/* ---------- model: beğenilen bir tırnağın fotoğrafı ---------- */
+
+let modeller = []; // { no, kod, ad, bitis: 'desen', bicim, uzunluk, desenler, resim }; resim: tırnakların göründüğü kare
+function modelKur(m) {
+  const t = document.createElement('canvas'); t.width = t.height = m.resim.width;
+  t.getContext('2d').putImageData(m.resim, 0, 0); return { ...m, tuval: t };
+}
+function modelleriCiz(secili) {
+  const yukle = dugme('', 'yukle'); yukle.innerHTML = '<svg><use href="#i-ekle"/></svg><span>Fotoğraf yükle</span>'; yukle.onclick = () => { $('dosya-model').value = ''; $('dosya-model').click(); };
+  $('modeller').replaceChildren(yukle, ...modeller.map(m => {
+    const d = dugme(m.tuval), v = ayniOje(m, secili); d.setAttribute('role', 'option'); d.setAttribute('aria-label', m.ad); d.setAttribute('aria-selected', v); d.tabIndex = v ? 0 : -1;
+    d.onclick = () => modelSec(m); return d;
+  }));
+  const m = modeller.find(m => ayniOje(m, secili)), n = $('model-not');
+  if (!m) return n.replaceChildren(modeller.length ? 'Bir modele dokun, tırnaklarında gör.' : 'Instagram’da ya da galerinde beğendiğin tırnağın fotoğrafını yükle.' + (ornek ? '' : ' Fotoğraf telefonundan çıkmaz.'));
+  const sil = dugme(''); sil.id = 'model-sil'; sil.innerHTML = '<svg><use href="#i-sil"/></svg><span>Modeli sil</span>';
+  sil.onclick = () => { modeller = modeller.filter(q => q !== m); modelSil(m.no); kartelaSecili = kartela[0]; tirnaklar.forEach(t => { if (ayniOje(t.renk, m)) t.renk = kartelaSecili; }); bakilan = bakilan.filter(b => !b.tirnaklar.some(t => ayniOje(t.renk, m))); boya(); arayuz(); };
+  const soz = document.createElement('span'); soz.textContent = 'Şeklini Şekil bölümünden değiştir.'; n.replaceChildren(soz, sil);
+}
+/** Modeli sürer: önce modelin şekli verilir, sonra her parmağa kendi deseni. */
+function modelSec(m) {
+  sekil = { bicim: m.bicim, uzunluk: m.uzunluk };
+  secilenler().forEach(t => { Object.assign(t, sekil); coz(t); });
+  renkSec(m); kadrajla(true);
+}
+async function modelAc(dosya) {
+  if (!dosya) return;
+  const no = is, url = URL.createObjectURL(dosya); bildir(null); bekle('Modeldeki tırnaklar bulunuyor');
+  let resim;
+  try { resim = await resimAc(url); } catch { bekle(null); return bildir('Bu fotoğraf açılamadı. JPEG ya da PNG bir fotoğraf seç.'); } finally { URL.revokeObjectURL(url); }
+  try {
+    const k = Math.min(1, EN_UZUN / Math.max(resim.naturalWidth, resim.naturalHeight)), t = document.createElement('canvas'); t.width = Math.round(resim.naturalWidth * k); t.height = Math.round(resim.naturalHeight * k);
+    const c = t.getContext('2d', { willReadFrequently: true }); c.imageSmoothingQuality = 'high'; c.drawImage(resim, 0, 0, t.width, t.height);
+    await modeliYukle(); await new Promise(r => requestAnimationFrame(() => setTimeout(r)));
+    const bulunan = await modelCikar(t); if (no !== is) return bekle(null);
+    bekle(null);
+    if (!bulunan) return bildir('Bu fotoğrafta tırnakları seçemedim. Elin üstten göründüğü, tırnakları net bir fotoğraf seç.', [['Başka fotoğraf seç', () => { $('dosya-model').value = ''; $('dosya-model').click(); }]]);
+    const { kutu: [x, y, en], kucuk, ...m } = bulunan, kare = document.createElement('canvas'), q = kare.getContext('2d', { willReadFrequently: true }); kare.width = kare.height = 360; q.imageSmoothingQuality = 'high'; q.drawImage(t, x, y, en, en, 0, 0, 360, 360);
+    const sira = Math.max(0, ...modeller.map(m => m.sira)) + 1, yeni = { ...m, no: Date.now(), sira, kod: 'model-' + Date.now(), ad: 'Model ' + sira, bitis: 'desen', resim: q.getImageData(0, 0, 360, 360) };
+    modelSakla(yeni); const k2 = modelKur(yeni); modeller = [k2, ...modeller].slice(0, 12); $('modeller').scrollLeft = 0; modelSec(k2);
+    bildir(kucuk ? 'Fotoğraf küçük, desen bulanık görünebilir. Varsa daha büyüğünü yükle.' : m.desenler.length < 3 ? 'Bu fotoğrafta az tırnak seçilebildi, görünen desen bütün tırnaklarına sürüldü.' : 'Model tırnaklarında. Parmak seçip başka renkle karıştırabilirsin.', [], 6000);
+  } catch (h) { console.error(h); bekle(null); bildir('Tırnak algılama yüklenemedi. İnternet bağlantını kontrol et.', [['Tekrar dene', () => modelAc(dosya)]]); }
+}
+$('dosya-model').onchange = e => modelAc(e.target.files[0]);
 
 /* ---------- mesajlar ---------- */
 
@@ -446,9 +498,12 @@ const sekilYaz = t => t.bicim === 'dogal' ? 'Kendi tırnak boyu' : `${BICIMLER[t
 function tarif() {
   const m = new Map(), g = tirnaklar.filter(t => !t.gizli && t.renk);
   g.forEach(t => { const k = [t.renk.kod, t.bicim, t.bicim === 'dogal' ? '' : t.uzunluk].join(); if (!m.has(k)) m.set(k, { ...t, kim: new Set() }); m.get(k).kim.add(t.elle ? 'Eklenen' : PARMAKLAR[t.parmak]); });
-  return [...m.values()].map(t => ({ renk: t.renk, bicim: t.bicim, uzunluk: t.uzunluk, kim: m.size === 1 ? 'Bütün tırnaklar' : [...t.kim].join(', '), renkYazi: `${t.renk.ad} ${t.renk.kod}, ${BITISLER[t.renk.bitis].toLocaleLowerCase('tr')}`, sekilYazi: sekilYaz(t) }));
+  return [...m.values()].map(t => ({ renk: t.renk, bicim: t.bicim, uzunluk: t.uzunluk, kim: m.size === 1 ? 'Bütün tırnaklar' : [...t.kim].join(', '), renkYazi: t.renk.desen ? `${t.renk.ad}, yüklenen fotoğraftaki gibi` : `${t.renk.ad} ${t.renk.kod}, ${BITISLER[t.renk.bitis].toLocaleLowerCase('tr')}`, sekilYazi: sekilYaz(t) }));
 }
-const ornekTirnak = (t, w, h) => { const k = document.createElement('canvas'); k.width = w; k.height = h; kartelaCiz(k, t.renk, t.bicim === 'dogal' ? null : t.bicim, t.uzunluk); return k; };
+// Kartta ojenin yanında örnek tırnak, yüklenen modelde ise fotoğrafın kendisi durur: usta aslına bakarak çalışır.
+const ornekTirnak = (t, w, h) => { if (t.renk.desen) return modelKaresi(t.renk.model, h); const k = document.createElement('canvas'); k.width = w; k.height = h; kartelaCiz(k, t.renk, t.bicim === 'dogal' ? null : t.bicim, t.uzunluk); return k; };
+
+function modelKaresi(m, b) { const k = document.createElement('canvas'), c = k.getContext('2d'); k.width = k.height = b; k.className = 'model'; c.imageSmoothingQuality = 'high'; c.drawImage(m.tuval, 0, 0, b, b); return k; }
 
 function onizleCiz() {
   const k = $('onizle-sahne'), W = k.clientWidth, H = k.clientHeight, d = Math.min(3, devicePixelRatio || 1); if (!W || !foto) return;
@@ -513,15 +568,17 @@ async function kartGorseli() {
   // Kartta asıl bakılan tırnaklardır: boş zemin ve bilek kırpılır, el biraz altından görünür.
   const [a0, b0, a1, b1] = tirnakKutusu(tirnaklar.filter(t => !t.gizli), 1.7), en = Math.min(foto.width, Math.max(a1 - a0, (b1 - b0) * .8)), boy = Math.min(foto.height, Math.max((b1 - b0) * 1.12, en));
   const kx = Math.min(foto.width - en, Math.max(0, (a0 + a1 - en) / 2)), ky = Math.min(foto.height - boy, Math.max(0, b0));
-  const T = tarif(), W = Math.round(Math.min(1600, Math.max(1080, en))), H = Math.round(W * boy / en), sat = Math.round(W * .15), ust = Math.round(W * .1), t = document.createElement('canvas'); t.width = W; t.height = H + ust + sat * T.length + Math.round(sat * .25);
+  const T = tarif(), W = Math.round(Math.min(1600, Math.max(1080, en))), H = Math.round(W * boy / en), sat = Math.round(W * .15), ust = Math.round(W * .1), boylar = T.map(r => Math.round(sat * (r.renk.desen ? 1.9 : 1))), t = document.createElement('canvas'); // modelin fotoğrafı ustanın bakabileceği kadar büyük
+  t.width = W; t.height = H + ust + boylar.reduce((a, b) => a + b, 0) + Math.round(sat * .25);
   const c = t.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(sonuc, kx, ky, en, boy, 0, 0, W, H);
   c.fillStyle = '#fff'; c.fillRect(0, H, W, t.height); c.fillStyle = '#5c0a1e'; c.fillRect(0, H, W, ust);
   const yaz = (m, x, y, b, kalin, en, hiza = 'left') => { c.textAlign = hiza; do c.font = `${kalin} ${b}px Onest, sans-serif`; while (c.measureText(m).width > en && (b *= .94) > 8); c.fillText(m, x, y); };
   c.textBaseline = 'middle'; c.fillStyle = '#fff'; const kn = W * .04;
   yaz(studyo.ad, kn, H + ust / 2, ust * .42, 700, W * .6); yaz(new Date().toLocaleDateString('tr-TR'), W - kn, H + ust / 2, ust * .34, 400, W * .3, 'right');
+  const ornekler = T.map((r, i) => ornekTirnak(r, Math.round(sat * .48), Math.round(boylar[i] - sat * .25))), sutun = Math.max(...ornekler.map(k => k.width)), x = kn * 2 + sutun; let y = H + ust + sat * .125;
   T.forEach((r, i) => {
-    const y = H + ust + sat * (i + .125), k = ornekTirnak(r, Math.round(sat * .48), Math.round(sat * .75)), x = kn * 2 + k.width; c.drawImage(k, kn, y + sat * .125);
-    c.fillStyle = '#2a0a13'; yaz(r.kim, x, y + sat * .24, sat * .21, 700, W - x - kn); yaz(r.renkYazi, x, y + sat * .5, sat * .19, 400, W - x - kn); c.fillStyle = '#7b5560'; yaz(r.sekilYazi, x, y + sat * .75, sat * .19, 400, W - x - kn);
+    c.drawImage(ornekler[i], kn + (sutun - ornekler[i].width) / 2, y + sat * .125); const o = y + boylar[i] / 2;
+    c.fillStyle = '#2a0a13'; yaz(r.kim, x, o - sat * .26, sat * .21, 700, W - x - kn); yaz(r.renkYazi, x, o, sat * .19, 400, W - x - kn); c.fillStyle = '#7b5560'; yaz(r.sekilYazi, x, o + sat * .25, sat * .19, 400, W - x - kn); y += boylar[i];
   });
   return new Promise(r => t.toBlob(r, 'image/jpeg', .94));
 }
@@ -568,10 +625,10 @@ async function basla() {
   veri ??= await oku('renkler.json');
   studyo = veri.studyo; kartela = veri.renkler.filter(r => r.stokta !== false);
   $('studyo-ad').textContent = studyo.ad; document.title = `Oje provası, ${studyo.ad}`;
-  $('ornek-not').hidden = !kartela.some(r => r.ornek);
   let son = null; try { son = localStorage.getItem('oje-son'); } catch { /* gizli sekme */ }
   kartelaSecili = kartela.find(r => r.kod === son) ?? kartela[0];
   suzgecKur(); kartelaKur();
+  modelleriOku().then(l => { modeller = l.map(modelKur); if (sekme === 'model') arayuz(); });
   await ornegiAc();
 }
 const oku = async y => { const c = await fetch(y); if (!c.ok) throw new Error(y); return c.json(); };
@@ -579,7 +636,7 @@ async function ornegiAc() {
   const no = is, [i, t] = await Promise.all([resimAc('ornek.jpg'), oku('ornek.json')]);
   if (no !== is) return; // müşteri beklemeden fotoğraf çektiyse
   fotoyuKur(i, i.naturalWidth, i.naturalHeight); ornek = true;
-  tirnaklar = t.map(q => ({ ...q, x: q.x * foto.width, y: q.y * foto.width, boy: q.boy * foto.width, en: q.en * foto.width, bek: (q.bek ?? q.en) * foto.width, ...secilen() }));
+  tirnaklar = t.map(q => ({ ...q, x: q.x * foto.width, y: q.y * foto.width, boy: q.boy * foto.width, en: q.en * foto.width, bek: (q.bek ?? q.en) * foto.width, ...secilen(q.parmak) }));
   isigiOlc(); kadrajla(false); boya(); arayuz();
 }
 new ResizeObserver(() => { if (foto) { if (duzelt != null) { gor = sinirla(gor); ciz(); } else kadrajla(false); } }).observe(sahne);

@@ -267,7 +267,7 @@ const NET = .9;
 const yanaKayma = (t, x, y) => Math.max(-.6, Math.min(.6, (-(x - t.x) * Math.sin(t.aci) + (y - t.y) * Math.cos(t.aci)) / t.en * .8));
 
 // Dış hattın hızlı dalgalarını yavaşça söndürür: köşeler kalır, titreme gider.
-function yumusat(r, ince = 1) { // ince: uzun tırnakta ucu ve köşeyi korumak için daha çok ayrıntı
+export function yumusat(r, ince = 1) { // ince: uzun tırnakta ucu ve köşeyi korumak için daha çok ayrıntı
   const n = r.length, y = new Array(n).fill(0);
   for (let d = 0; d <= 12 * ince; d++) {
     let a = 0, b = 0; for (let i = 0; i < n; i++) { const f = 2 * Math.PI * d * i / n; a += r[i] * Math.cos(f); b += r[i] * Math.sin(f); }

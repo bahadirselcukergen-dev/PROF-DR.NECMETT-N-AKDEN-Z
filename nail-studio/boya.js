@@ -226,6 +226,12 @@ export function isikOlc(hazirlar) {
   return { renk: ort.map((v, k) => { const n = Math.log(v / REF[k] / pL), z = Math.log(S[k] / pS), ortak = n * z > 0 ? Math.sign(n) * Math.min(Math.abs(n), Math.abs(z)) : 0; return guc * sinirla(Math.exp(.75 * ortak + .15 * (n - ortak)), .5, 1.45); }), yon };
 }
 
+// Yüklenen modelin deseni: (p, q) noktasındaki renk, ışıktan arındırılmış
+function desenOku(m, p, q, o) {
+  const x = sinirla((q + 1) / 2 * m.U - .5, 0, m.U - 1.001), y = sinirla((p + 1) / 2 * m.V - .5, 0, m.V - 1.001), a = x | 0, b = y | 0, u = x - a, v = y - b, j = (b * m.U + a) * 3, D = m.veri, n = m.U * 3;
+  for (let z = 0; z < 3; z++) o[z] = kar(kar(D[j + z], D[j + 3 + z], u), kar(D[j + n + z], D[j + n + 3 + z], u), v) / m.TAM;
+}
+
 const DER = Math.PI / 180;
 // yumuşak gürültü: yüzey hiçbir zaman kusursuz düz değildir
 function dalga(x, y, t) {
@@ -243,11 +249,11 @@ function pul(x, z, bo, t, sik = 1) {
   }
   return [en, par];
 }
-const KAPAK = { krem: 1, french: .97, jel: 1, mat: 0, simli: .8, sedefli: .85, metalik: .25, kedi: 1 };
+const KAPAK = { desen: 0, krem: 1, french: .97, jel: 1, mat: 0, simli: .8, sedefli: .85, metalik: .25, kedi: 1 };
 /** @returns {ImageData} boyanmış parça; tırnağın dışı saydam, yalnız ojenin deriye düşen ince gölgesi vardır */
 export function boyaTirnak(h, renk, isik = VARSAYILAN) {
   const cikti = new ImageData(h.w, h.h), d = cikti.data, I = isik.renk, tur = renk.bitis;
-  const uc = hexLin(renk.uc || '#ffffff'), ham0 = hexLin(renk.renk), aciklik = parlaklik(tur === 'french' ? uc : ham0), kok = Math.sqrt(aciklik);
+  const uc = hexLin(renk.uc || '#ffffff'), ham0 = hexLin(renk.renk ?? '#bbbbbb'), aciklik = parlaklik(tur === 'french' ? uc : ham0), kok = Math.sqrt(aciklik);
   // Kat kat sürülen oje, kartelasındaki tek kattan derin ve doygundur; açık renkte bu fark azalır
   const us = 1 + (tur === 'simli' || tur === 'sedefli' || tur === 'metalik' ? 0 : .24 * (1 - .75 * kok)), enCok = Math.max(...ham0, 1e-3), T = ham0.map(v => enCok ** (.5 * (us - 1)) * enCok * (v / enCok) ** us);
   // ışığın tırnağa göre yönü
@@ -292,7 +298,9 @@ export function boyaTirnak(h, renk, isik = VARSAYILAN) {
     const pencere = Math.max(cam * (1 - .6 * cerceve) * (.93 + .07 * dalga(3 * yer, h.tohum, 8)), es2);
     const oda = .03 * gecis(.5, .95, isiga) * (1 + .5 * dal), parla = can(sq, .3) * band(p, pa - .1, pb + .1, .3);
 
-    if (tur === 'mat') ek = .012 * can(isiga - .3, .7);
+    if (tur === 'desen') { // desen kendi parıltısını ve gölgesini fotoğraftan getirir; modelin tırnak hattı müşterininkine gerilir
+      const f = Math.atan2(q, p), k = kenarUzakligi(renk.desen, f) / kenarUzakligi(h.gorunum, f); desenOku(renk.desen, p * k, q * k, o); g = 1;
+    } else if (tur === 'mat') ek = .012 * can(isiga - .3, .7);
     else if (tur === 'simli') {
       // iri ve ince pullar; ışığı bize çeviren pul az, pencerenin yansıdığı yerde çoktur
       const [e1, r1] = pul(X, Z, tane, h.tohum, .8), [e2, r2] = pul(X, Z, tane * .7, h.tohum + 20), [e3, r3] = pul(X + 3.3, Z + 1.7, tane * .8, h.tohum + 40, .6), es = .87 - .4 * parla;
@@ -325,7 +333,7 @@ export function boyaTirnak(h, renk, isik = VARSAYILAN) {
     const tenVur = tenK * gecis(-.62, -1.02, isiga) * (h.ekli ? 1 - .7 * gecis(.5, .95, h.DP[i]) : 1); // gölgedeki kenara parmağın sıcak rengi vurur
     // Protez doğal tırnağın beyaz ucunu örter. Eski oje işlemden önce silinir: saydam ojenin altında o değil, ojesiz tırnağın tahmini rengi görünür
     const alt = h.dogal * (h.ekli ? gecis(0, .2 * h.en, h.ic[i]) * gecis(.5, -.2, h.DP[i]) : 1), kum = h.kum * (zar(i % h.w, i / h.w, 7) + zar(i % h.w >> 1, i / h.w >> 1, 9) - 1) * 1.3, A = 1 - (1 - a) * (1 - g0) * (1 - sil);
-    const enb = Math.max(o[0], o[1], o[2], 1e-3), govde = tur !== 'simli' && tur !== 'metalik';
+    const enb = Math.max(o[0], o[1], o[2], 1e-3), govde = tur !== 'simli' && tur !== 'metalik' && tur !== 'desen';
     for (let k = 0; k < 3; k++) {
       const ham = Math.min(1.3, Math.max(0, o[k])) * g * (govde ? Math.min(1.15, g) ** (.28 * (1 - o[k] / enb)) : 1) * I[k], m = ham > .62 ? .62 + .3 * (1 - Math.exp((.62 - ham) / .3)) : ham, e = kar(h.isik[k] * g / guc, LIN[h.veri.data[i * 4 + k]], alt);
       // jel saydamdır: ışık iki kez içinden geçer, tırnak rengiyle çarpılır; ortada birikir, kenarda incelir

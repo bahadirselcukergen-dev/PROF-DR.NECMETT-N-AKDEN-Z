@@ -30,6 +30,16 @@ Kurulum ya da derleme yok; bu klasör olduğu gibi yayınlanır (GitHub Pages, h
 
 Evden deneyen müşteri de aynı yolu izler, kartı stüdyoya gönderebilir. Şekil verilen tırnak yalnız uzayabilir: müşterinin uzun tırnağı ya da protezi ekranda kısaltılmaz.
 
+## Model yükleme
+
+Müşteri beğendiği tırnağın fotoğrafını (galeri, Instagram ekran görüntüsü) **Model** bölümünden yükler, o tırnakları kendi elinde görür:
+
+- `model.js` fotoğraftaki tırnakları bulur, her tırnağın desenini fotoğrafın ışığından arındırarak alır, şekle en yakın biçimi ve boyu seçer. Aynı parmak aynı deseni alır; fotoğrafta görünmeyen parmağa komşusununki sürülür.
+- Şekil bölümünden biçim ve boy değiştirilebilir, tek parmağa kartela rengi verilebilir.
+- Hazırlık kartında modelin fotoğrafı da durur, usta aslına bakarak çalışır.
+- Fotoğraf hiçbir yere gönderilmez. Son 12 model telefonda saklanır (IndexedDB), "Modeli sil" ile silinir.
+- Kabartma taş ve fiyonk düz resim gibi görünür. Küçük fotoğrafta desen bulanık çıkar, uygulama bunu söyler.
+
 ## Sabit çekim
 
 Müşteriye seçenek bırakılmaz; elle çekme düğmesi yoktur. `cekim.js` arka kamerayı açar, `durus.js` içindeki el kalıbını çizer ve dört şeyi canlı ölçer:
