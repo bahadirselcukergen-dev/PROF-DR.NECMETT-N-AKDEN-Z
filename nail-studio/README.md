@@ -62,11 +62,11 @@ Canlı kamera açılamazsa (izin verilmedi, uygulama içi tarayıcı) resimli re
 Her fotoğrafta tırnaklar baştan aranır, sabit bir tırnak ölçüsü kullanılmaz:
 
 1. `tirnak-bul.js`, MediaPipe el modeliyle parmak uçlarını bulur.
-2. Her uçta `tirnak-agi.js` içindeki küçük sinir ağı (iki ağın ortalaması, ~850 KB, `modeller/tirnak-2.js`) tırnağın dış hattını çizer: önce geniş, sonra yakın bakar. Uzun, kısa, yan duran tırnak kendi biçimiyle boyanır.
+2. Her uçta `tirnak-agi.js` içindeki küçük sinir ağı (iki ağın ortalaması, ~850 KB, `modeller/tirnak-3.js`) tırnağın dış hattını çizer: önce geniş, sonra yakın bakar. Uzun, kısa, yan duran tırnak kendi biçimiyle boyanır.
 3. Tırnakta eski oje varsa dış hat, ojenin gerçekten bittiği yere oturtulur ki yeni rengin kenarından eskisi sızmasın. Protezli tırnak da uçtan uca bulunur.
 4. Emin olmadığı tırnağı boyamaz. Küçük kayma "Düzelt" ile ayarlanır.
 
-Sinir ağı bu uygulama için eğitildi. Eğitim görselleri yapay zekâ ile üretilmiş ellerdir, gerçek müşteri fotoğrafı kullanılmadı. Ojeli, simli, french ve uzun protezli tırnaklarla da çalıştırıldı. Avuç içi, eklem ve eldiven görselleriyle "burada tırnak yok" demeyi de öğrendi. Yeniden eğitilirse dosya yeni numarayla eklenmeli (`tirnak-3.js`), çünkü `modeller/` telefonda kalıcı saklanır.
+Sinir ağı bu uygulama için eğitildi. Eğitim görselleri yapay zekâ ile üretilmiş ellerdir, gerçek müşteri fotoğrafı kullanılmadı. Ojeli, simli, french, uzun protezli ve desenli (benek, ombre, mermer, taş) tırnaklarla da çalıştırıldı. Avuç içi, eklem ve eldiven görselleriyle "burada tırnak yok" demeyi de öğrendi. Yeniden eğitilirse dosya yeni numarayla eklenmeli (`tirnak-4.js`), çünkü `modeller/` telefonda kalıcı saklanır.
 
 `boya.js` ojeyi gerçekteki gibi sürer: tırnağı bombeli bir yüzey sayar, ışığın yönünü ve rengini fotoğraftan ölçer (eski ojeli tırnakta, tırnağın dibindeki deriden), pencere yansımasını, oje kalınlığını ve gölgesini ona göre çizer. Oje, fotoğrafın netliğine ve kumlanmasına uydurulur ki yapıştırma gibi durmasın. Bitişler: krem, jel, mat, simli, sedefli, metalik, kedi gözü, french.
 
