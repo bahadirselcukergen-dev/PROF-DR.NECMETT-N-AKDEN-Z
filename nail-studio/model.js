@@ -9,7 +9,7 @@ const orta = d => [...d].sort((a, b) => a - b)[d.length >> 1];
 
 /** Fotoğraftaki modeli çıkarır. Tırnak bulunamazsa null döner. kucuk: tırnaklar fotoğrafta çok az piksel kaplıyor, desen bulanık çıkar. */
 export async function modelCikar(foto) {
-  const { tirnaklar } = await tirnaklariBul(foto), el = new Map();
+  const { tirnaklar } = await tirnaklariBul(foto, false), el = new Map();
   // Bükülü elde saklı baş parmak komşusunun tırnağına oturabilir: aynı tırnak iki kez sayılmaz, parmağınki kalır.
   for (const t of [...tirnaklar].sort((a, b) => !a.parmak - !b.parmak || b.guven - a.guven)) if (t.net && !(el.get(t.el) ?? []).some(k => Math.hypot(k.x - t.x, k.y - t.y) < .9 * Math.max(k.en, t.en))) el.set(t.el, [...el.get(t.el) ?? [], t]);
   // iki el varsa tırnakları daha çok ve daha büyük görünen alınır
@@ -27,7 +27,7 @@ export const parmaginDeseni = (m, parmak) => m.desenler.reduce((iyi, d) => { con
 function boyuTamamla(g) {
   const p = g.filter(t => t.parmak), o = p.length > 2 ? orta(p.map(t => t.boy / t.en)) : 0;
   return g.map(t => {
-    if (!t.parmak || t.boy / t.en > .87 * o) return t;
+    if (!t.parmak || t.boy / t.en > .75 * o) return t;
     const boy = .97 * o * t.en, d = boy - t.boy; return { ...t, boy, x: t.x - d * Math.cos(t.aci), y: t.y - d * Math.sin(t.aci) };
   });
 }
@@ -47,9 +47,9 @@ function kenarOturt(ctx, t) {
   for (let i = 0; i < N; i++) {
     const f = aci(i), P = [], C = [];
     for (let k = -5; k < K + 5; k++) { const o = [0, 0, 0]; for (const e of [-.05, 0, .05]) { const v = log(nokta(r0[i] * oran(k), f + e)); for (let z = 0; z < 3; z++) o[z] += v[z] / 3; } P.push(o); C.push(ayir ? ayir(nokta(r0[i] * oran(k), f)) : .5); }
-    const G = []; for (let k = 0; k < K; k++) { let g = 0; for (let z = 0; z < 3; z++) { let a = 0, b = 0; for (let e = 1; e <= 4; e++) { a += P[k + 5 - e][z]; b += P[k + 5 + e][z]; } g += ((a - b) / 4) ** 2; } G.push(Math.sqrt(g)); }
+    const G = []; for (let k = 0; k < K; k++) { let g = 0; for (let z = 0; z < 3; z++) { let a = 0, b = 0; for (let e = 1; e <= 4; e++) { a += P[k + 5 - e][z]; b += P[k + 5 + e][z]; } g += ((a - b) / 4) ** 2; } const ic = C[k + 2] + C[k + 3] + C[k + 4], dis = C[k + 6] + C[k + 7] + C[k + 8]; G.push(Math.sqrt(g) * (ayir ? .25 + .75 * sinirla((dis - ic) / 2, 0, 1) : 1)); } // çiçeğin kenarı da keskindir ama dışında yine oje vardır
     const m = Math.max(...G, .15), dip = Math.cos(f) < .1; let yan = 0; const Y = C.map(v => yan += v - .5); // içeride kalan çevre rengi ceza, içeride kalan oje rengi ödüldür
-    bed.push(G.map((g, k) => -g / m + .12 * Y[k + 4] + ((oran(k) - (dip ? 1 : .97)) / (dip ? .08 : .2)) ** 2 * .6));
+    bed.push(G.map((g, k) => -g / m + .12 * Y[k + 4] + ((oran(k) - (dip ? 1 : .97)) / (dip ? .08 : .16)) ** 2 * .6));
   }
   const M = 2 * N, D = [bed[0]], iz = [new Array(K).fill(0)]; // halka: iki tur dolaşılır, ortası alınır
   for (let i = 1; i < M; i++) {
@@ -61,7 +61,7 @@ function kenarOturt(ctx, t) {
   const n = r0.map((r, i) => { const u = r * (oran(yol[(i + N - 1) % N]) + 2 * oran(yol[i]) + oran(yol[(i + 1) % N])) / 4; return [u * Math.cos(aci(i)) * t.boy, u * Math.sin(aci(i)) * t.en]; });
   const [p0, p1, q0, q1] = [0, 0, 1, 1].map((z, i) => Math[i % 2 ? 'max' : 'min'](...n.map(v => v[z]))), pm = (p0 + p1) / 2, qm = (q0 + q1) / 2, boy = (p1 - p0) / 2, en = (q1 - q0) / 2;
   // Karşıdan bakılan tırnağın iki yanı benzer: bir yanı taşmışsa (zemin ojeye benziyordur) öbür yana bakılarak içeri alınır. Dalga da söner, yoksa parıltı eğri büğrü çıkar.
-  const r = yumusat(yaricaplar(n.map(([p, q]) => [(p - pm) / boy, (q - qm) / en]), N)), kenar = yumusat(r.map((v, i) => Math.min(v, kar(v, r[(N - i) % N], .8))));
+  const r = yumusat(yaricaplar(n.map(([p, q]) => [(p - pm) / boy, (q - qm) / en]), N)), kenar = yumusat(r.map((v, i) => v - .9 * Math.max(0, v - r[(N - i) % N] - .05)));
   return { ...t, boy, en, x: t.x + pm * c - qm * s, y: t.y + pm * s + qm * c, kenar };
 }
 

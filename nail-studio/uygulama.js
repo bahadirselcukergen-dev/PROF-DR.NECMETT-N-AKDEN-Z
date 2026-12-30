@@ -364,7 +364,7 @@ function arayuz() {
   $('etiket').hidden = !ornek || duz; $('duzelt').hidden = ornek || duz || !tirnaklar.length;
   $('once').hidden = duz || !gorunen.length; $('once').setAttribute('aria-pressed', onceki);
   const dolu = !ornek && !!gorunen.length;
-  $('ipucu').hidden = !ornek; $('onizle-ac').hidden = !dolu;
+  $('ipucu').hidden = !ornek || sekme === 'model'; $('onizle-ac').hidden = !dolu;
   $('cek').lastElementChild.textContent = ornek ? 'Elini çek' : 'Yeniden çek';
   $('cek').className = dolu ? 'ikinci' : 'birinci';
   document.querySelectorAll('#sekme button').forEach(b => b.setAttribute('aria-pressed', b.dataset.sekme === sekme));
@@ -379,7 +379,7 @@ function arayuz() {
   const sec = secim ? secim.map(i => tirnaklar[i]) : gorunen, s = sec.map(t => t.renk), r = s[0] ?? kartelaSecili, tek = s.every(q => ayniOje(q, r));
   $('secili-ad').textContent = tek ? r?.ad ?? '' : 'Karışık renkler';
   $('secili-kod').textContent = tek && r ? (r.desen || r.desenler ? bitisi(r) : `${r.kod} · ${bitisi(r)}`) : [...new Set(s.map(q => q.kod))].join(', ');
-  if (modelde) { modelleriCiz(tek ? r : null); if (!s.some(q => q?.desen)) { $('secili-ad').textContent = 'Kendi modelin'; $('secili-kod').textContent = 'Fotoğrafla dene'; } }
+  if (modelde) { modelleriCiz(tek ? r : null); if (!s.some(q => q?.desen)) { $('secili-ad').textContent = 'Kendi modelin'; $('secili-kod').textContent = ''; } }
   if (sekme === 'sekil') {
     const ayni = k => sec.every(t => t[k] === sec[0][k]) ? (sec[0] ?? sekil)[k] : null, b = ayni('bicim'), u = ayni('uzunluk');
     $('secili-ad').textContent = b ? BICIMLER[b] : 'Karışık şekiller'; $('secili-kod').textContent = !b ? 'Parmaklarda farklı' : b === 'dogal' ? 'Kendi tırnak boyu' : u ? UZUNLUKLAR[u] + ' boy' : 'Farklı boylar';
@@ -444,7 +444,7 @@ function modelleriCiz(secili) {
     d.onclick = () => modelSec(m); return d;
   }));
   const m = modeller.find(m => ayniOje(m, secili)), n = $('model-not');
-  if (!m) return n.replaceChildren(modeller.length ? 'Bir modele dokun, tırnaklarında gör.' : 'Instagram’da ya da galerinde beğendiğin tırnağın fotoğrafını yükle.' + (ornek ? '' : ' Fotoğraf telefonundan çıkmaz.'));
+  if (!m) return n.replaceChildren(modeller.length ? 'Bir modele dokun, tırnaklarında gör.' : 'Instagram’da ya da galerinde beğendiğin tırnağın fotoğrafını yükle. Fotoğraf telefonundan çıkmaz.');
   const sil = dugme(''); sil.id = 'model-sil'; sil.innerHTML = '<svg><use href="#i-sil"/></svg><span>Modeli sil</span>';
   sil.onclick = () => { modeller = modeller.filter(q => q !== m); modelSil(m.no); kartelaSecili = kartela[0]; tirnaklar.forEach(t => { if (ayniOje(t.renk, m)) t.renk = kartelaSecili; }); bakilan = bakilan.filter(b => !b.tirnaklar.some(t => ayniOje(t.renk, m))); boya(); arayuz(); };
   const soz = document.createElement('span'); soz.textContent = 'Şeklini Şekil bölümünden değiştir.'; n.replaceChildren(soz, sil);

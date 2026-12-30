@@ -94,6 +94,8 @@ progress::-moz-progress-bar{background:#fff}
 #model-sil{flex:none;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-left:-4px;padding:0 4px;color:var(--soluk);font-size:14px;font-weight:600}
 #model-sil svg{width:18px;height:18px}
 #model-not{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:0 16px;color:var(--soluk);font-size:14px;line-height:1.35}
+@media(max-height:640px){#modeller{padding-top:8px}#modeller button{width:72px;height:72px}#modeller .yukle{font-size:13px}}
+@media(max-width:340px){#onizle-hazir>*{padding:0 10px}}
 #ornek-not{padding:0 16px 4px;color:var(--soluk);font-size:13px}
 #ayar{display:grid;gap:14px;padding:6px 16px 10px}
 .gez{display:flex;align-items:center;gap:8px;text-align:center}

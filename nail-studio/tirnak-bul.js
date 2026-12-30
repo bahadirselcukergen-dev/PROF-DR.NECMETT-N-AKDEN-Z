@@ -93,7 +93,8 @@ function ojeyeOturt(foto, t) {
   return { ...t, boy, en, x: t.x + pm * c - qm * s, y: t.y + pm * s + qm * c, kenar: yaricaplar(nokta.map(([p, q]) => [(p - pm) / boy, (q - qm) / en])) };
 }
 
-export async function tirnaklariBul(foto) {
+/** oturt: eski ojenin bittiği yere kadar genişletilir ki yeni renk onu tümüyle örtsün. Yüklenen modelde istenmez, orada kenarı model.js bulur. */
+export async function tirnaklariBul(foto, oturt = true) {
   const m = await modeliYukle();
   await nefes();
   // Model eli büyük fotoğrafta ya da kadraja çok yakınken kaçırabiliyor; küçük ve çevresi boş bir kopya en güveniliri.
@@ -115,7 +116,7 @@ export async function tirnaklariBul(foto) {
     for (const a of adaylariCikar(foto, e.p, i)) {
       let t = tirnagiCiz(ag, foto, a, esle);
       if (!t.net && esle) { const z = tirnagiCiz(ag, foto, a); if (z.net || z.guven > t.guven) t = z; } // eşitleme işe yaramadıysa fotoğrafın kendi haliyle
-      tirnaklar.push(t.net ? ojeyeOturt(foto, t) : t); await nefes();
+      tirnaklar.push(t.net && oturt ? ojeyeOturt(foto, t) : t); await nefes();
     }
   }
   return { eller, tirnaklar };
