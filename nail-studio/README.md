@@ -44,7 +44,7 @@ Sonrası aynıdır:
 - Şekil bölümünden biçim ve boy değiştirilebilir, tek parmağa kartela rengi verilebilir.
 - Hazırlık kartında modelin fotoğrafı da durur, usta aslına bakarak çalışır.
 - Fotoğraf hiçbir yere gönderilmez. Son 12 model telefonda saklanır (IndexedDB), "Modeli sil" ile silinir.
-- Kabartma taş ve fiyonk düz resim gibi görünür. Küçük fotoğrafta desen bulanık çıkar, uygulama bunu söyler.
+- Kabartma taş ve fiyonk fotoğraftaki gölgesiyle gelir, tırnağın dışına taşan ucu kesilir. Küçük fotoğrafta desen bulanık çıkar, uygulama bunu söyler.
 
 ## Sabit çekim
 
