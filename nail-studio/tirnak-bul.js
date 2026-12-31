@@ -114,12 +114,25 @@ export async function tirnaklariBul(foto, oturt = true) {
   for (const [i, e] of eller.entries()) {
     const esle = isikEsitle(foto, tenOlc(foto, e.p));
     for (const a of adaylariCikar(foto, e.p, i)) {
-      let t = tirnagiCiz(ag, foto, a, esle);
-      if (!t.net && esle) { const z = tirnagiCiz(ag, foto, a); if (z.net || z.guven > t.guven) t = z; } // eşitleme işe yaramadıysa fotoğrafın kendi haliyle
+      let t = tirnagiCiz(ag, foto, a, esle, !oturt);
+      if (!t.net && esle) { const z = tirnagiCiz(ag, foto, a, null, !oturt); if (z.net || z.guven > t.guven) t = z; } // eşitleme işe yaramadıysa fotoğrafın kendi haliyle
       tirnaklar.push(t.net && oturt ? ojeyeOturt(foto, t) : t); await nefes();
     }
   }
   return { eller, tirnaklar };
+}
+
+/* ---------- elle gösterilen tırnak (yalnız yüklenen modelde) ---------- */
+
+/** Parmaklar kıvrık ve kadraj yakınken el tanınmaz; o zaman müşteri beğendiği tırnağın üstüne dibinden ucuna bir çizgi çeker. Çizgi yerini, boyunu ve yönünü verir, kenarı ağ bulur. */
+export async function tirnakCizgide(foto, dip, uc) {
+  const ag = await agiYukle(), boy = Math.hypot(uc[0] - dip[0], uc[1] - dip[1]) / 2, aci = Math.atan2(uc[1] - dip[1], uc[0] - dip[0]), x = (dip[0] + uc[0]) / 2, y = (dip[1] + uc[1]) / 2;
+  const ilk = { el: 0, parmak: 2, x, y, aci, parmakAci: aci, boy, en: boy / 1.45, gosterilen: true }; await nefes();
+  const t = tirnagiCiz(ag, foto, ilk, null, true), kayma = Math.hypot(t.x - x, t.y - y), uygun = t.kenar && t.guven > .8 && kayma < .6 * boy && t.boy > .6 * boy && t.boy < 1.6 * boy;
+  if (!uygun) return { ...ilk, kenar: null, bek: ilk.en, yan: 0, guven: 0, net: true }; // ağ seçemediyse çizginin çevresinde düz bir tırnak
+  // Ucun altındaki gölge tırnak sanılmasın: hat, gösterilen iki uçtan çok taşmaz.
+  const c = Math.cos(t.aci), s = Math.sin(t.aci), m = (x - t.x) * c + (y - t.y) * s, p0 = Math.max(-t.boy, m - 1.14 * boy), p1 = Math.min(t.boy, m + 1.14 * boy), o = (p0 + p1) / 2, k = (p1 - p0) / 2;
+  return { ...t, x: t.x + o * c, y: t.y + o * s, boy: k, yan: 0, net: true };
 }
 
 export function adaylariCikar(foto, p, elNo) {
@@ -201,16 +214,28 @@ function leke(o) {
   return en && { ...en, x: en.x / en.n, y: en.y / en.n, p: en.p / en.n };
 }
 
+/** Aynı parçaya aynalı ve hafif döndürülmüş olarak da bakıp ortalamasını alır: tek bakışın kaçırdığı köşeyi öbürü görür. */
+function cokAcidan(ag, foto, t, x, y, alan, esle, ilk) {
+  const top = Float32Array.from(ilk); let say = 1;
+  for (const [don, ayna] of [[0, 1], [.22, 0], [-.22, 0], [.22, 1], [-.22, 1]]) {
+    let p = parcaAl(foto, { ...t, aci: t.aci + don }, x, y, alan, esle);
+    if (ayna) { const a = new Uint8ClampedArray(p.length); for (let i = 0; i < KENAR; i++) for (let j = 0; j < KENAR; j++) for (let z = 0; z < 3; z++) a[(i * KENAR + j) * 4 + z] = p[(i * KENAR + KENAR - 1 - j) * 4 + z]; p = a; }
+    const o = agiCalistir(ag, p), c = Math.cos(don), s = Math.sin(don); say++;
+    for (let i = 0; i < CIKIS; i++) for (let j = 0; j < CIKIS; j++) { const a = j - ORTA, b = i - ORTA, u = a * c + b * s, v = b * c - a * s; top[i * CIKIS + j] += Math.max(-6, Math.min(6, ara2(o, ORTA + (ayna ? -u : u), ORTA + v))); }
+  }
+  return top.map(v => v / say);
+}
+
 function ara2(o, x, y) { // haritada iki doğrusal ara değer
   if (x < 0 || y < 0 || x > CIKIS - 1 || y > CIKIS - 1) return -9;
   const i = Math.min(CIKIS - 2, x | 0), j = Math.min(CIKIS - 2, y | 0), a = x - i, b = y - j, k = j * CIKIS + i;
   return (o[k] * (1 - a) + o[k + 1] * a) * (1 - b) + (o[k + CIKIS] * (1 - a) + o[k + CIKIS + 1] * a) * b;
 }
 
-function tirnagiCiz(ag, foto, t, esle) {
+function tirnagiCiz(ag, foto, t, esle, titiz) { // titiz: yüklenen modelde tırnağa birkaç açıdan bakılır, tırnak parmağa göre eğri de durabilir
   const yok = { ...t, kenar: null, guven: 0, net: false };
   // Kaba bakış: geniş parçada tırnağı bul. İnce bakış: tırnağı ortala, yakından çiz.
-  let alan = 4, x = t.x, y = t.y, o, l;
+  let alan = t.gosterilen ? 2.5 : 4, x = t.x, y = t.y, o, l;
   const c = Math.cos(t.aci + Math.PI / 2), s = Math.sin(t.aci + Math.PI / 2);
   // Uzun protez parçadan taşarsa bir kez daha, daha geniş bakılır.
   for (let tur = 0; tur < 3; tur++) {
@@ -221,6 +246,7 @@ function tirnagiCiz(ag, foto, t, esle) {
     const b = alan * 2 * t.en / CIKIS, dx = (l.x - ORTA) * b, dy = (l.y - ORTA) * b, boy = Math.max(l.x1 - l.x0, l.y1 - l.y0) / CIKIS * alan;
     x += dx * c - dy * s; y += dx * s + dy * c; alan = Math.min(5.5, Math.max(2.2, (tasti ? 2.1 : 1.6) * boy));
   }
+  if (titiz) { o = cokAcidan(ag, foto, t, x, y, alan, esle, o); l = leke(o); if (!l || l.n < 12) return yok; }
   // Dış hat: merkezden her yöne, puanın sıfırı geçtiği yer
   const r = [];
   for (let i = 0; i < YON; i++) {
@@ -237,7 +263,7 @@ function tirnagiCiz(ag, foto, t, esle) {
   let egim = .5 * Math.atan2(-2 * xy, yy - xx); // yukarı yönden sapma
   egim = Math.max(-.45, Math.min(.45, egim)) * Math.min(1, Math.max(0, (uzunluk - 1.08) / .25));
   // Tırnak parmağın doğrultusunda büyür: ucun bir köşesi zeminde seçilemeyince eksen sapıp tırnak yamuk çizilmesin. Baş parmak yandan durur, ona daha geniş pay verilir.
-  const duz = (t.parmakAci ?? t.aci) - t.aci, SAPMA = t.parmak ? .06 : .3; egim = duz + SAPMA * Math.tanh((egim - duz) / SAPMA);
+  const duz = (t.parmakAci ?? t.aci) - t.aci, SAPMA = t.parmak && !titiz ? .06 : .3; egim = duz + SAPMA * Math.tanh((egim - duz) / SAPMA);
   // Eksene göre ölçüler: p uca doğru, q sağa doğru
   const eksende = e => nokta.map(([a, b]) => [a * Math.sin(e) - b * Math.cos(e), a * Math.cos(e) + b * Math.sin(e)]);
   // Tırnak kendi eksenine göre bakışımlıdır: iki yanın en çok benzediği eksen seçilir, kalan fark yandan görünmedikçe azaltılır.

@@ -115,15 +115,25 @@
   </ul>
 </dialog>
 
+<dialog id="goster" aria-labelledby="goster-baslik">
+  <header><button id="goster-kapat" class="kapat" aria-label="Vazgeç"><svg><use href="#i-sol"/></svg></button><h2 id="goster-baslik">Tırnakları göster</h2></header>
+  <canvas id="goster-tuval" role="img" aria-label="Yüklediğin fotoğraf"></canvas>
+  <div id="goster-alt">
+    <svg viewBox="0 0 48 64" aria-hidden="true"><path class="parmak" d="M6 64V26C6 12 13 5 24 5s18 7 18 21v38"/><path class="tirnak" d="M14 38V20c0-9 4-14 10-14s10 5 10 14v18c0 5-4 7-10 7s-10-2-10-7Z"/><path class="iz" d="M24 41V11"/></svg>
+    <p id="goster-soz" role="status"></p>
+    <div class="sira"><button id="goster-geri" class="ikinci">Geri al</button><button id="goster-bitti" class="birinci">Tamam</button></div>
+  </div>
+</dialog>
+
 <dialog id="rehber" aria-labelledby="rehber-baslik">
   <svg id="rehber-el" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
   <div>
     <h2 id="rehber-baslik">Elini böyle çek</h2>
     <p id="rehber-not"></p>
     <ol>
-      <li>Ojesiz elini düz, açık renk bir zemine koy.</li>
-      <li>Parmaklarını düz uzat, aralarını biraz aç.</li>
-      <li>Telefonu elinin tam üstünde, yere paralel tut.</li>
+      <li id="rehber-koy">Ojesiz elini düz, açık renk bir zemine koy.</li>
+      <li>Parmakları düz uzat, aralarını biraz aç.</li>
+      <li>Telefonu elin tam üstünde, yere paralel tut.</li>
     </ol>
     <div class="sira"><button id="rehber-kapat" class="ikinci">Vazgeç</button><button id="rehber-cek" class="birinci"></button></div>
   </div>

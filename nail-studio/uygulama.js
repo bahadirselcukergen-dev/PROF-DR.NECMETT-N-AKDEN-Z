@@ -2,7 +2,8 @@ import { hazirla, isikOlc, boyaTirnak, yapistir, kartelaCiz, kenarUzakligi, BITI
 import { modeliYukle, tirnaklariBul, PARMAKLAR, EN_UZUN } from './tirnak-bul.js';
 import { durusOlc, durusSorunu, isikDenetle, hedefKur, kalipCiz } from './durus.js';
 import { kalipliCek } from './cekim.js';
-import { modelCikar, parmaginDeseni, modelleriOku, modelSakla, modelSil } from './model.js';
+import { modelBul, modelYap, parmaginDeseni, modelleriOku, modelSakla, modelSil } from './model.js';
+import { tirnaklariGoster } from './goster.js';
 
 const $ = id => document.getElementById(id);
 const sahne = $('sahne'), tuval = $('tuval'), cx = tuval.getContext('2d'), NS = 'http://www.w3.org/2000/svg';
@@ -99,7 +100,7 @@ let kartelaSecili = null, sekil = { bicim: 'dogal', uzunluk: 'orta' };
 // Yüklenen modelde her parmağın deseni ayrıdır: seçilen modelden o parmağa düşen oje üretilir, hepsi aynı modele aittir.
 const ojesi = (r, parmak) => r?.desenler ? { ...r, desenler: null, model: r, desen: parmaginDeseni(r, parmak) } : r;
 const ayniOje = (a, b) => !!a && !!b && a.kod === b.kod;
-const bitisi = r => r.bitis === 'desen' ? 'Yüklediğin fotoğraf' : BITISLER[r.bitis];
+const bitisi = r => r.bitis === 'desen' ? 'Fotoğraftaki desen' : BITISLER[r.bitis];
 const secilen = parmak => ({ renk: ojesi(kartelaSecili, parmak), ...sekil });
 // Düzeltirken yalnız müşterinin kendi tırnağı görünür; verilen şekil bitince geri gelir.
 const coz = t => { t.hazir = hazirla(foto.getContext('2d', { willReadFrequently: true }), duzelt == null ? t : { ...t, bicim: 'dogal' }); };
@@ -438,15 +439,15 @@ function modelKur(m) {
   t.getContext('2d').putImageData(m.resim, 0, 0); return { ...m, tuval: t };
 }
 function modelleriCiz(secili) {
-  const yukle = dugme('', 'yukle'); yukle.innerHTML = '<svg><use href="#i-ekle"/></svg><span>Fotoğraf yükle</span>'; yukle.onclick = () => { $('dosya-model').value = ''; $('dosya-model').click(); };
-  $('modeller').replaceChildren(yukle, ...modeller.map(m => {
+  const yol = (ikon, ad, f) => { const d = dugme('', 'yukle'); d.innerHTML = `<svg><use href="#${ikon}"/></svg><span>${ad}</span>`; d.onclick = f; return d; };
+  $('modeller').replaceChildren(yol('i-kamera', 'Kalıpla çek', modeliCek), yol('i-ekle', 'Fotoğraf yükle', modelSecici), ...modeller.map(m => {
     const d = dugme(m.tuval), v = ayniOje(m, secili); d.setAttribute('role', 'option'); d.setAttribute('aria-label', m.ad); d.setAttribute('aria-selected', v); d.tabIndex = v ? 0 : -1;
     d.onclick = () => modelSec(m); return d;
   }));
   const m = modeller.find(m => ayniOje(m, secili)), n = $('model-not');
-  if (!m) return n.replaceChildren(modeller.length ? 'Bir modele dokun, tırnaklarında gör.' : 'Instagram’da ya da galerinde beğendiğin tırnağın fotoğrafını yükle. Fotoğraf telefonundan çıkmaz.');
+  if (!m) return n.replaceChildren(modeller.length ? 'Bir modele dokun, tırnaklarında gör.' : 'Beğendiğin tırnak yanındaysa kalıpla çek, en doğru sonucu o verir. Instagram’da ya da galerindeyse fotoğrafını yükle.');
   const sil = dugme(''); sil.id = 'model-sil'; sil.innerHTML = '<svg><use href="#i-sil"/></svg><span>Modeli sil</span>';
-  sil.onclick = () => { modeller = modeller.filter(q => q !== m); modelSil(m.no); kartelaSecili = kartela[0]; tirnaklar.forEach(t => { if (ayniOje(t.renk, m)) t.renk = kartelaSecili; }); bakilan = bakilan.filter(b => !b.tirnaklar.some(t => ayniOje(t.renk, m))); boya(); arayuz(); };
+  sil.onclick = () => { modelKaldir(m); boya(); arayuz(); };
   const soz = document.createElement('span'); soz.textContent = 'Şeklini Şekil bölümünden değiştir.'; n.replaceChildren(soz, sil);
 }
 /** Modeli sürer: önce modelin şekli verilir, sonra her parmağa kendi deseni. */
@@ -455,23 +456,43 @@ function modelSec(m) {
   secilenler().forEach(t => { Object.assign(t, sekil); coz(t); });
   renkSec(m); kadrajla(true);
 }
+const modelSecici = () => { $('dosya-model').value = ''; $('dosya-model').click(); };
 async function modelAc(dosya) {
   if (!dosya) return;
   const no = is, url = URL.createObjectURL(dosya); bildir(null); bekle('Modeldeki tırnaklar bulunuyor');
   let resim;
   try { resim = await resimAc(url); } catch { bekle(null); return bildir('Bu fotoğraf açılamadı. JPEG ya da PNG bir fotoğraf seç.'); } finally { URL.revokeObjectURL(url); }
+  const k = Math.min(1, EN_UZUN / Math.max(resim.naturalWidth, resim.naturalHeight)), t = document.createElement('canvas'); t.width = Math.round(resim.naturalWidth * k); t.height = Math.round(resim.naturalHeight * k);
+  const c = t.getContext('2d', { willReadFrequently: true }); c.imageSmoothingQuality = 'high'; c.drawImage(resim, 0, 0, t.width, t.height);
+  await modelAl(t, no);
+}
+/** Ustanın yaptığı örnek, müşterinin eliyle aynı kalıpta çekilir: kuşbakışı, ölçülü uzaklık ve ışık. */
+async function modeliCek() {
+  modeliYukle().catch(() => {}); const no = is; let c; bildir(null);
+  try { c = await kalipliCek(true); } catch (h) { return rehberAc(h.name === 'NotAllowedError', true); }
+  if (c) await modelAl(c.kare, no);
+}
+/** Fotoğraftaki tırnaklardan modeli kurar ve sürer. El tanınmazsa ya da az tırnak seçilirse müşteri tırnakları kendi gösterir. */
+async function modelAl(t, no = is, elle, eski) {
   try {
-    const k = Math.min(1, EN_UZUN / Math.max(resim.naturalWidth, resim.naturalHeight)), t = document.createElement('canvas'); t.width = Math.round(resim.naturalWidth * k); t.height = Math.round(resim.naturalHeight * k);
-    const c = t.getContext('2d', { willReadFrequently: true }); c.imageSmoothingQuality = 'high'; c.drawImage(resim, 0, 0, t.width, t.height);
-    await modeliYukle(); await new Promise(r => requestAnimationFrame(() => setTimeout(r)));
-    const bulunan = await modelCikar(t); if (no !== is) return bekle(null);
-    bekle(null);
-    if (!bulunan) return bildir('Bu fotoğrafta tırnakları seçemedim. Elin üstten göründüğü, tırnakları net bir fotoğraf seç.', [['Başka fotoğraf seç', () => { $('dosya-model').value = ''; $('dosya-model').click(); }]]);
-    const { kutu: [x, y, en], kucuk, ...m } = bulunan, kare = document.createElement('canvas'), q = kare.getContext('2d', { willReadFrequently: true }); kare.width = kare.height = 360; q.imageSmoothingQuality = 'high'; q.drawImage(t, x, y, en, en, 0, 0, 360, 360);
-    const sira = Math.max(0, ...modeller.map(m => m.sira)) + 1, yeni = { ...m, no: Date.now(), sira, kod: 'model-' + Date.now(), ad: 'Model ' + sira, bitis: 'desen', resim: q.getImageData(0, 0, 360, 360) };
+    let g = elle;
+    if (!g) {
+      bekle('Modeldeki tırnaklar bulunuyor'); await modeliYukle(); await new Promise(r => requestAnimationFrame(() => setTimeout(r)));
+      g = await modelBul(t); bekle(null); if (no !== is) return;
+      if (g.length < 3) { g = await tirnaklariGoster(t, g); if (!g || no !== is) return; }
+    }
+    const { kutu: [x, y, en], kucuk, ...m } = modelYap(t, g), kare = document.createElement('canvas'), q = kare.getContext('2d', { willReadFrequently: true }); kare.width = kare.height = 360; q.imageSmoothingQuality = 'high'; q.drawImage(t, x, y, en, en, 0, 0, 360, 360);
+    if (eski) modelKaldir(eski);
+    const sira = eski?.sira ?? Math.max(0, ...modeller.map(m => m.sira)) + 1, yeni = { ...m, no: Date.now(), sira, kod: 'model-' + Date.now(), ad: 'Model ' + sira, bitis: 'desen', resim: q.getImageData(0, 0, 360, 360) };
     modelSakla(yeni); const k2 = modelKur(yeni); modeller = [k2, ...modeller].slice(0, 12); $('modeller').scrollLeft = 0; modelSec(k2);
-    bildir(kucuk ? 'Fotoğraf küçük, desen bulanık görünebilir. Varsa daha büyüğünü yükle.' : m.desenler.length < 3 ? 'Bu fotoğrafta az tırnak seçilebildi, görünen desen bütün tırnaklarına sürüldü.' : 'Model tırnaklarında. Parmak seçip başka renkle karıştırabilirsin.', [], 6000);
-  } catch (h) { console.error(h); bekle(null); bildir('Tırnak algılama yüklenemedi. İnternet bağlantını kontrol et.', [['Tekrar dene', () => modelAc(dosya)]]); }
+    const eksik = !elle && g.length < 5 && g.filter(t => t.parmak).length < 4;
+    bildir(kucuk ? 'Fotoğraf küçük, desen bulanık görünebilir. Varsa daha büyüğünü yükle ya da modeli kalıpla çek.' : eksik ? `${g.length} tırnak seçilebildi, öbür parmaklara yanındakinin deseni sürüldü.` : 'Model tırnaklarında. Parmak seçip başka renkle karıştırabilirsin.',
+      eksik ? [['Eksikleri göster', async () => { const h = await tirnaklariGoster(t, g); if (h?.length) modelAl(t, is, h, k2); }]] : [], eksik ? 12000 : 6000);
+  } catch (h) { console.error(h); bekle(null); bildir('Tırnak algılama yüklenemedi. İnternet bağlantını kontrol et.', [['Tekrar dene', () => modelAl(t)]]); }
+}
+function modelKaldir(m) {
+  modeller = modeller.filter(q => q !== m); modelSil(m.no); kartelaSecili = kartela[0];
+  tirnaklar.forEach(t => { if (ayniOje(t.renk, m)) t.renk = kartelaSecili; }); bakilan = bakilan.filter(b => !b.tirnaklar.some(t => ayniOje(t.renk, m)));
 }
 $('dosya-model').onchange = e => modelAc(e.target.files[0]);
 
@@ -605,7 +626,9 @@ async function cekimiAc() {
   if (c) await fotoAl(c.kare, c.kare.width, c.kare.height, c.tirnaklar);
 }
 // Canlı kamera yoksa (izin verilmedi, uygulama içi tarayıcı) aynı kurallar telefonun kendi kamerasıyla çekilen fotoğrafa uygulanır.
-function rehberAc(izinYok) {
+function rehberAc(izinYok, ornekEl) {
+  cekilen = ornekEl ? modelAc : dosyaAc; $('rehber-baslik').textContent = ornekEl ? 'Modeli böyle çek' : 'Elini böyle çek';
+  $('rehber-koy').textContent = ornekEl ? 'Modelin elini düz, açık renk bir zemine koy.' : 'Ojesiz elini düz, açık renk bir zemine koy.';
   const s = $('rehber-el'), W = 380, H = 300;
   s.setAttribute('viewBox', `0 0 ${W} ${H}`); s.innerHTML = kalipCiz(W, H, hedefKur(W, H, 14, 0), true).replaceAll('k-dis', 'r-dis');
   $('rehber-not').textContent = izinYok
@@ -614,10 +637,11 @@ function rehberAc(izinYok) {
   $('rehber-cek').textContent = matchMedia('(pointer: coarse)').matches ? 'Kamerayı aç' : 'Fotoğraf seç';
   $('rehber').showModal();
 }
+let cekilen = dosyaAc; // telefonun kamerasıyla çekilen: müşterinin eli ya da model
 $('cek').onclick = cekimiAc;
 $('rehber-kapat').onclick = () => $('rehber').close();
 $('rehber-cek').onclick = () => { $('rehber').close(); $('dosya-kamera').value = ''; $('dosya-kamera').click(); };
-$('dosya-kamera').onchange = e => dosyaAc(e.target.files[0]);
+$('dosya-kamera').onchange = e => cekilen(e.target.files[0]);
 
 async function basla() {
   let veri; // stüdyo ekranındaki "Uygulamada dene" bu cihazdaki taslağı açar

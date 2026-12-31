@@ -11,10 +11,11 @@ const DENEME = 3;      // bu kadar denemeden sonra en iyi kareyle yetinilir, mü
 const uzaklikYeri = oran => Math.min(1, Math.max(0, .5 + Math.log(oran) / 1.4));
 
 /**
- * Kamera açılamazsa hata fırlatır.
+ * Kamera açılamazsa hata fırlatır. ornekEl: müşterinin eli değil, örnek alınacak ojeli el çekiliyor.
  * @returns {Promise<{ kare: HTMLCanvasElement, eller: Array, tirnaklar: Array }|null>} vazgeçilirse null
  */
-export async function kalipliCek() {
+export async function kalipliCek(ornekEl) {
+  const YERLES = ornekEl ? 'Modelin elini düz bir zemine koy, kalıba yerleştir' : 'Elini düz bir zemine koy, kalıba yerleştir';
   if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('kamera yok', 'NotFoundError');
   const akis = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 2560 }, height: { ideal: 1440 } } });
   const kutu = $('cekim'), film = $('film'), kalip = $('kalip'), soz = $('cekim-soz');
@@ -54,7 +55,7 @@ export async function kalipliCek() {
     let kare = null, puan = -1;
     for (let i = 0; i < 4 && acik; i++) { const t = kareAl(), n = netlik(t); if (n > puan) { puan = n; kare = t; } await new Promise(r => setTimeout(r, 70)); }
     kutu.classList.remove('cekiyor'); if (!acik) return;
-    film.pause(); yaz('Tırnakların bulunuyor', 1); kutu.classList.add('bakiyor'); await new Promise(r => setTimeout(r, 30));
+    film.pause(); yaz(ornekEl ? 'Tırnaklar bulunuyor' : 'Tırnakların bulunuyor', 1); kutu.classList.add('bakiyor'); await new Promise(r => setTimeout(r, 30));
     await model.setOptions({ runningMode: 'IMAGE' });
     const { eller, tirnaklar } = await tirnaklariBul(kare); if (!acik) return;
     const net = tirnaklar.filter(t => t.parmak > 0 && t.net).length, aday = { kare, eller, tirnaklar, net };
@@ -79,7 +80,7 @@ export async function kalipliCek() {
       const genis = e => Math.hypot(e.p[5][0] - e.p[17][0], e.p[5][1] - e.p[17][1]), el = eller.sort((a, b) => genis(b) - genis(a))[0];
       const i = isikDenetle(kc, el?.p.map(q => [q[0] * kucuk.width / W, q[1] * kucuk.height / H]));
       olc('isik', i.deger, !i.soz);
-      if (!el) { uclar = []; tamam = 0; son = null; oturdu = false; olcersiz(); yaz(i.soz ?? 'Elini düz bir zemine koy, kalıba yerleştir'); }
+      if (!el) { uclar = []; tamam = 0; son = null; oturdu = false; olcersiz(); yaz(i.soz ?? YERLES); }
       else {
         // kalıbın parmakları yavaşça müşterinin parmak boyuna uyar
         boylar = parmakOranlari(el.p).map((b, j) => boylar[j] + (b - boylar[j]) * .3);
@@ -105,7 +106,7 @@ export async function kalipliCek() {
   kutu.oncancel = e => { e.preventDefault(); kapat(null); }; $('cekim-kapat').onclick = () => kapat(null);
   document.addEventListener('visibilitychange', surdur); akis.getVideoTracks()[0].onended = () => kapat(null);
   film.srcObject = akis; await film.play().catch(() => {});
-  yaz('Elini düz bir zemine koy, kalıba yerleştir');
+  yaz(YERLES);
   const indir = () => modeliYukle(o => { if (acik && !model) $('cekim-cubuk').value = o; }).then(async m => {
     if (!acik) return; await m.setOptions({ runningMode: 'VIDEO' });
     if (!acik) return void m.setOptions({ runningMode: 'IMAGE' });

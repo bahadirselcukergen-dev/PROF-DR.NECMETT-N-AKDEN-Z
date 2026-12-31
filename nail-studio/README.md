@@ -32,7 +32,13 @@ Evden deneyen müşteri de aynı yolu izler, kartı stüdyoya gönderebilir. Şe
 
 ## Model yükleme
 
-Müşteri beğendiği tırnağın fotoğrafını (galeri, Instagram ekran görüntüsü) **Model** bölümünden yükler, o tırnakları kendi elinde görür:
+Müşteri beğendiği tırnağı **Model** bölümünde kendi elinde görür. Model üç yoldan gelir:
+
+- **Kalıpla çek:** Ustanın yaptığı örnek ya da arkadaşının eli, müşterinin eliyle aynı kalıpta çekilir (kuşbakışı, ölçülü uzaklık ve ışık). En güvenilir yol budur; stüdyonun kendi örneklerini de böyle çekmesi önerilir.
+- **Fotoğraf yükle:** Galeriden ya da Instagram ekran görüntüsünden. Tırnakları uygulama bulur.
+- **Tırnakları göster** (`goster.js`): Parmaklar kıvrıksa ya da kadraj çok yakınsa el tanınmaz. O zaman müşteri tırnağın dibinden ucuna parmağını kaydırır, kenarını uygulama bulur. Eksik kalan tırnak da böyle eklenir.
+
+Sonrası aynıdır:
 
 - `model.js` fotoğraftaki tırnakları bulur, her tırnağın desenini fotoğrafın ışığından arındırarak alır, şekle en yakın biçimi ve boyu seçer. Aynı parmak aynı deseni alır; fotoğrafta görünmeyen parmağa komşusununki sürülür.
 - Şekil bölümünden biçim ve boy değiştirilebilir, tek parmağa kartela rengi verilebilir.
